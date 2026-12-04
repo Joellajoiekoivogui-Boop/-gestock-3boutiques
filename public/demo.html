@@ -562,46 +562,83 @@ function receiptTicket(sale) {
   </body></html>`;
 }
 // Choix de l’imprimante, mémorisé sur cet appareil.
-const PRINTERS = [['browser', 'Thermique 58 mm (navigateur)'], ['mpop', 'Star mPOP Bluetooth']];
-function getPrinter() { try { return localStorage.getItem('mg-demo-printer') === 'mpop' ? 'mpop' : 'browser'; } catch (e) { return 'browser'; } }
+const PRINTERS = [['bt', 'Bluetooth 58 mm (617-R58P)'], ['browser', 'Thermique 58 mm (navigateur)']];
+function getPrinter() { try { return localStorage.getItem('mg-demo-printer') === 'browser' ? 'browser' : 'bt'; } catch (e) { return 'bt'; } }
 function setPrinter(v) { try { localStorage.setItem('mg-demo-printer', v); } catch (e) {} }
 function printerPicker() {
   const cur = getPrinter();
   return `<label class="f" style="margin-top:4px;min-width:0">Imprimante<select id="printer-choice">${PRINTERS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    ${cur === 'mpop' ? '<p style="color:var(--muted-ink);font-size:13px;margin:0">Le reçu est envoyé à l’appli gratuite <b>Star PassPRNT</b> (Android / iPhone), qui l’imprime sur la mPOP en Bluetooth et ouvre le tiroir-caisse pour un paiement en espèces.</p>' : ''}`;
+    ${cur === 'bt' ? `<p style="color:var(--muted-ink);font-size:13px;margin:0">${bt.char ? 'Imprimante connectée : <b>' + esc(bt.name) + '</b>.' : 'Au premier reçu, choisissez votre imprimante dans la liste Bluetooth (Chrome sur Android ou ordinateur).'}</p>` : ''}`;
 }
 
-// Reçu pour la Star mPOP : 384 points de large (48 mm imprimables sur papier 58 mm).
-function mpopTicket(sale) {
-  const row = (a, b, st) => `<tr${st ? ` style="${st}"` : ''}><td>${a}</td><td style="text-align:right;white-space:nowrap">${b}</td></tr>`;
-  const hr = '<tr><td colspan="2"><div style="border-top:2px dashed #000;margin:6px 0"></div></td></tr>';
-  const items = sale.lines.map((l) => { const p = prod(l.id); return `<tr><td colspan="2">${esc(p.name)}</td></tr>${row(`${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q))}`; }).join('');
-  const credit = sale.customer ? row('Client', esc(sale.customer)) + '<tr><td colspan="2" style="text-align:center;font-weight:700">À PAYER (CRÉDIT)</td></tr>' : '';
-  return `<html><head><meta charset="utf-8"><meta name="format-detection" content="telephone=no"></head><body style="margin:0;width:384px;font:22px/1.3 monospace;color:#000;background:#fff">`
-    + `<div style="text-align:center;font-weight:700;font-size:26px">MASSAGUI FILS SARL.U</div><div style="text-align:center">${esc(shopName(sale.shop))}</div>`
-    + `<table style="width:100%;border-collapse:collapse;font:inherit">${hr}${row('Reçu', sale.no)}${row('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`)}${row('Caissier', esc(sale.by))}${hr}${items}${hr}`
-    + `${row('TOTAL', money(sale.total), 'font-weight:700;font-size:26px')}${row('Paiement', esc(payLabel(sale.pay)))}${credit}${hr}</table>`
-    + `<div style="text-align:center">Merci de votre visite !</div><div style="text-align:center;font-size:16px">Démonstration — reçu non valable</div></body></html>`;
+// Impression Bluetooth directe (Web Bluetooth + commandes ESC/POS), pour les
+// petites imprimantes thermiques 58 mm : 384 points, 32 caractères par ligne.
+const bt = { device: null, char: null, name: '' };
+// Services Bluetooth les plus courants sur ces imprimantes génériques.
+const BT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '0000fee7-0000-1000-8000-00805f9b34fb'];
+async function btConnect() {
+  if (bt.char && bt.device?.gatt.connected) return bt.char;
+  if (!bt.device) bt.device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BT_SERVICES });
+  bt.name = bt.device.name || 'Imprimante';
+  const server = await bt.device.gatt.connect();
+  for (const service of await server.getPrimaryServices()) {
+    for (const c of await service.getCharacteristics()) {
+      if (c.properties.write || c.properties.writeWithoutResponse) { bt.char = c; return c; }
+    }
+  }
+  throw new Error('NO_WRITE');
 }
-// Envoi à l’appli Star PassPRNT par son schéma d’URL (voir le manuel PassPRNT de Star Micronics).
-// La démo ne garde rien au rechargement : on met l’état de côté le temps de l’aller-retour.
-function printMpop(sale) {
-  try { sessionStorage.setItem('mg-demo-state', JSON.stringify({ state, stocks: PRODUCTS.map((p) => p.stock) })); } catch (e) {}
-  const back = location.href.split('#')[0].split('?')[0] + '?passprnt=1#ventes';
-  const params = { html: mpopTicket(sale), size: '384', cut: 'partial', popup: 'disable', drawer: sale.pay === 'cash' ? 'after' : 'off', back };
-  const url = 'starpassprnt://v1/print/nopreview?' + Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-  let left = false;
-  const onHide = () => { if (document.visibilityState === 'hidden') left = true; };
-  document.addEventListener('visibilitychange', onHide);
-  location.href = url;
-  setTimeout(() => {
-    document.removeEventListener('visibilitychange', onHide);
-    if (!left) alert('L’appli Star PassPRNT ne s’est pas ouverte.\n\nInstallez « Star PassPRNT » (Play Store ou App Store), associez la mPOP en Bluetooth dans ses réglages, puis réessayez.\nSur ordinateur, choisissez plutôt « Thermique 58 mm (navigateur) ».');
-  }, 2500);
+// Texte sans accents : ces imprimantes n’ont pas les lettres accentuées françaises.
+const ascii = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’‘]/g, "'").replace(/[—–]/g, '-').replace(/\s/g, ' ').replace(/[^\x20-\x7e]/g, '?');
+function escposTicket(sale) {
+  const W = 32, out = [];
+  const raw = (...b) => out.push(...b);
+  const text = (t) => { for (const ch of ascii(t)) out.push(ch.charCodeAt(0)); out.push(10); };
+  const pair = (a, b) => { a = ascii(a); b = ascii(b); const room = W - b.length - 1; text(a.length > room ? a.slice(0, room) + ' ' + b : a + ' '.repeat(W - a.length - b.length) + b); };
+  const hr = () => text('-'.repeat(W));
+  raw(0x1b, 0x40);                       // initialisation
+  raw(0x1b, 0x61, 1);                    // centré
+  raw(0x1b, 0x45, 1, 0x1d, 0x21, 0x01); text('MASSAGUI FILS SARL.U'); raw(0x1b, 0x45, 0, 0x1d, 0x21, 0);
+  text(shopName(sale.shop));
+  raw(0x1b, 0x61, 0);                    // à gauche
+  hr(); pair('Recu', sale.no); pair('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`); pair('Caissier', sale.by); hr();
+  sale.lines.forEach((l) => { const p = prod(l.id); text(p.name); pair(`  ${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q)); });
+  hr();
+  raw(0x1b, 0x45, 1, 0x1d, 0x21, 0x01); pair('TOTAL', money(sale.total)); raw(0x1b, 0x45, 0, 0x1d, 0x21, 0);
+  pair('Paiement', payLabel(sale.pay));
+  if (sale.customer) { pair('Client', sale.customer); raw(0x1b, 0x61, 1, 0x1b, 0x45, 1); text('A PAYER (CREDIT)'); raw(0x1b, 0x45, 0, 0x1b, 0x61, 0); }
+  hr();
+  raw(0x1b, 0x61, 1); text('Merci de votre visite !'); text('Demonstration - recu non valable'); raw(0x1b, 0x61, 0);
+  raw(0x1b, 0x64, 4);                    // avance de 4 lignes (coupe à la main)
+  return new Uint8Array(out);
+}
+async function btWrite(c, data) {
+  for (let i = 0; i < data.length; i += 20) {
+    const chunk = data.slice(i, i + 20);
+    if (c.properties.writeWithoutResponse && c.writeValueWithoutResponse) { await c.writeValueWithoutResponse(chunk); await new Promise((r) => setTimeout(r, 15)); }
+    else await c.writeValue(chunk);
+  }
+}
+async function printBluetooth(sale) {
+  if (!navigator.bluetooth) {
+    alert('Ce navigateur ne peut pas parler à une imprimante Bluetooth.\n\nOuvrez la démo dans Chrome sur Android (ou sur ordinateur). Sur iPhone/iPad, Safari ne le permet pas : choisissez « Thermique 58 mm (navigateur) ».');
+    return;
+  }
+  try {
+    const c = await btConnect();
+    await btWrite(c, escposTicket(sale));
+    state.flash = 'Reçu envoyé à ' + bt.name + '.'; render();
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') return; // liste fermée sans choisir
+    bt.char = null;
+    if (e && e.message === 'NO_WRITE') { bt.device = null; alert('Cet appareil Bluetooth n’accepte pas l’impression. Choisissez l’imprimante (souvent nommée « Printer », « MPT » ou « BlueTooth Printer »).'); return; }
+    alert('Impression impossible : ' + (e && e.message ? e.message : e) + '\n\nVérifiez que l’imprimante est allumée (voyant bleu), chargée, avec du papier, et proche du téléphone.');
+  }
 }
 function printReceipt(no) {
   const sale = state.sales.find((x) => x.no === no); if (!sale) return;
-  if (getPrinter() === 'mpop') { printMpop(sale); return; }
+  if (getPrinter() === 'bt') { printBluetooth(sale); return; }
   const old = document.getElementById('receipt-frame'); if (old) old.remove();
   const frame = document.createElement('iframe');
   frame.id = 'receipt-frame'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
@@ -1055,18 +1092,6 @@ state.movements.reverse();
 const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
-// Retour de l’appli Star PassPRNT : on reprend la démo là où elle était.
-const pp = new URLSearchParams(location.search);
-if (pp.has('passprnt')) {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem('mg-demo-state') || 'null');
-    if (saved) { Object.assign(state, saved.state, { view: 'ventes', cartOpen: false }); PRODUCTS.forEach((p, i) => { p.stock = saved.stocks[i]; }); }
-    sessionStorage.removeItem('mg-demo-state');
-  } catch (e) {}
-  const code = pp.get('passprnt_code');
-  state.flash = code === '0' ? 'Reçu imprimé sur la Star mPOP.' : code ? `Impression non faite (Star PassPRNT, code ${code}${pp.get('passprnt_message') ? ' : ' + pp.get('passprnt_message') : ''}).` : '';
-  try { history.replaceState(null, '', location.pathname + '#ventes'); } catch (e) {}
-}
 render();
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
