@@ -236,6 +236,7 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
 .mv-minus { color: var(--danger); font-weight: 700; }
 .dialog label.f { display: grid; gap: 6px; text-align: left; font-size: 14px; font-weight: 600; }
 .dialog label.f input { height: 48px; border: 1px solid var(--input); border-radius: 999px; padding: 0 16px; font: inherit; }
+.dialog label.f select { height: 48px; border: 1px solid var(--input); border-radius: 999px; padding: 0 14px; font: inherit; font-weight: 500; background: var(--card); color: var(--ink); width: 100%; min-width: 0; }
 .dialog .err { color: var(--danger); font-size: 13px; font-weight: 600; text-align: left; }
 .sheet { background: #fff; color: #000; border-radius: 18px; box-shadow: var(--shadow); padding: 28px; font-size: 14px; }
 .sheet header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; border-bottom: 2px solid #000; padding-bottom: 10px; }
@@ -526,6 +527,7 @@ function showReceipt(sale) {
       <button type="button" class="btn" data-go="ventes">${icon('receipt')} Mes ventes</button>
       <button type="button" class="btn" data-close>${icon('plus')} Nouvelle vente</button>
     </div>
+    ${printerPicker()}
   </div></div>`;
   document.querySelector('.dialog [data-receipt]').focus();
 }
@@ -559,8 +561,47 @@ function receiptTicket(sale) {
     <div class="c" style="font-size:9px;margin-top:4px">Démonstration — reçu non valable</div>
   </body></html>`;
 }
+// Choix de l’imprimante, mémorisé sur cet appareil.
+const PRINTERS = [['browser', 'Thermique 58 mm (navigateur)'], ['mpop', 'Star mPOP Bluetooth']];
+function getPrinter() { try { return localStorage.getItem('mg-demo-printer') === 'mpop' ? 'mpop' : 'browser'; } catch (e) { return 'browser'; } }
+function setPrinter(v) { try { localStorage.setItem('mg-demo-printer', v); } catch (e) {} }
+function printerPicker() {
+  const cur = getPrinter();
+  return `<label class="f" style="margin-top:4px;min-width:0">Imprimante<select id="printer-choice">${PRINTERS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    ${cur === 'mpop' ? '<p style="color:var(--muted-ink);font-size:13px;margin:0">Le reçu est envoyé à l’appli gratuite <b>Star PassPRNT</b> (Android / iPhone), qui l’imprime sur la mPOP en Bluetooth et ouvre le tiroir-caisse pour un paiement en espèces.</p>' : ''}`;
+}
+
+// Reçu pour la Star mPOP : 384 points de large (48 mm imprimables sur papier 58 mm).
+function mpopTicket(sale) {
+  const row = (a, b, st) => `<tr${st ? ` style="${st}"` : ''}><td>${a}</td><td style="text-align:right;white-space:nowrap">${b}</td></tr>`;
+  const hr = '<tr><td colspan="2"><div style="border-top:2px dashed #000;margin:6px 0"></div></td></tr>';
+  const items = sale.lines.map((l) => { const p = prod(l.id); return `<tr><td colspan="2">${esc(p.name)}</td></tr>${row(`${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q))}`; }).join('');
+  const credit = sale.customer ? row('Client', esc(sale.customer)) + '<tr><td colspan="2" style="text-align:center;font-weight:700">À PAYER (CRÉDIT)</td></tr>' : '';
+  return `<html><head><meta charset="utf-8"><meta name="format-detection" content="telephone=no"></head><body style="margin:0;width:384px;font:22px/1.3 monospace;color:#000;background:#fff">`
+    + `<div style="text-align:center;font-weight:700;font-size:26px">MASSAGUI FILS SARL.U</div><div style="text-align:center">${esc(shopName(sale.shop))}</div>`
+    + `<table style="width:100%;border-collapse:collapse;font:inherit">${hr}${row('Reçu', sale.no)}${row('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`)}${row('Caissier', esc(sale.by))}${hr}${items}${hr}`
+    + `${row('TOTAL', money(sale.total), 'font-weight:700;font-size:26px')}${row('Paiement', esc(payLabel(sale.pay)))}${credit}${hr}</table>`
+    + `<div style="text-align:center">Merci de votre visite !</div><div style="text-align:center;font-size:16px">Démonstration — reçu non valable</div></body></html>`;
+}
+// Envoi à l’appli Star PassPRNT par son schéma d’URL (voir le manuel PassPRNT de Star Micronics).
+// La démo ne garde rien au rechargement : on met l’état de côté le temps de l’aller-retour.
+function printMpop(sale) {
+  try { sessionStorage.setItem('mg-demo-state', JSON.stringify({ state, stocks: PRODUCTS.map((p) => p.stock) })); } catch (e) {}
+  const back = location.href.split('#')[0].split('?')[0] + '?passprnt=1#ventes';
+  const params = { html: mpopTicket(sale), size: '384', cut: 'partial', popup: 'disable', drawer: sale.pay === 'cash' ? 'after' : 'off', back };
+  const url = 'starpassprnt://v1/print/nopreview?' + Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  let left = false;
+  const onHide = () => { if (document.visibilityState === 'hidden') left = true; };
+  document.addEventListener('visibilitychange', onHide);
+  location.href = url;
+  setTimeout(() => {
+    document.removeEventListener('visibilitychange', onHide);
+    if (!left) alert('L’appli Star PassPRNT ne s’est pas ouverte.\n\nInstallez « Star PassPRNT » (Play Store ou App Store), associez la mPOP en Bluetooth dans ses réglages, puis réessayez.\nSur ordinateur, choisissez plutôt « Thermique 58 mm (navigateur) ».');
+  }, 2500);
+}
 function printReceipt(no) {
   const sale = state.sales.find((x) => x.no === no); if (!sale) return;
+  if (getPrinter() === 'mpop') { printMpop(sale); return; }
   const old = document.getElementById('receipt-frame'); if (old) old.remove();
   const frame = document.createElement('iframe');
   frame.id = 'receipt-frame'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
@@ -951,6 +992,13 @@ document.addEventListener('submit', (e) => {
   render();
   document.getElementById(err.label ? 'exp-label' : err.amount ? 'exp-amount' : 'exp-label')?.focus();
 });
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'printer-choice') return;
+  setPrinter(e.target.value);
+  const no = document.querySelector('.dialog [data-receipt]')?.dataset.receipt;
+  const sale = no && state.sales.find((x) => x.no === no);
+  if (sale) { showReceipt(sale); document.getElementById('printer-choice').focus(); }
+});
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (document.getElementById('modal').innerHTML) document.getElementById('modal').innerHTML = '';
@@ -1007,6 +1055,18 @@ state.movements.reverse();
 const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
+// Retour de l’appli Star PassPRNT : on reprend la démo là où elle était.
+const pp = new URLSearchParams(location.search);
+if (pp.has('passprnt')) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('mg-demo-state') || 'null');
+    if (saved) { Object.assign(state, saved.state, { view: 'ventes', cartOpen: false }); PRODUCTS.forEach((p, i) => { p.stock = saved.stocks[i]; }); }
+    sessionStorage.removeItem('mg-demo-state');
+  } catch (e) {}
+  const code = pp.get('passprnt_code');
+  state.flash = code === '0' ? 'Reçu imprimé sur la Star mPOP.' : code ? `Impression non faite (Star PassPRNT, code ${code}${pp.get('passprnt_message') ? ' : ' + pp.get('passprnt_message') : ''}).` : '';
+  try { history.replaceState(null, '', location.pathname + '#ventes'); } catch (e) {}
+}
 render();
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
