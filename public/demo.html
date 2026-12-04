@@ -602,13 +602,13 @@ function receiptTicket(sale) {
   </body></html>`;
 }
 // Choix de l’imprimante, mémorisé sur cet appareil.
-const PRINTERS = [['bt', 'Bluetooth 58 mm (617-R58P)'], ['browser', 'Thermique 58 mm (navigateur)']];
-function getPrinter() { try { return localStorage.getItem('mg-demo-printer') === 'browser' ? 'browser' : 'bt'; } catch (e) { return 'bt'; } }
+const PRINTERS = [['bt', 'Bluetooth 58 mm (617-R58P)'], ['bt-lite', 'Bluetooth 58 mm, sans logo (plus rapide)'], ['browser', 'Thermique 58 mm (navigateur)']];
+function getPrinter() { try { const v = localStorage.getItem('mg-demo-printer'); return PRINTERS.some(([k]) => k === v) ? v : 'bt'; } catch (e) { return 'bt'; } }
 function setPrinter(v) { try { localStorage.setItem('mg-demo-printer', v); } catch (e) {} }
 function printerPicker() {
   const cur = getPrinter();
   return `<label class="f" style="margin-top:4px;min-width:0">Imprimante<select id="printer-choice">${PRINTERS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    ${cur === 'bt' ? `<p style="color:var(--muted-ink);font-size:13px;margin:0">${bt.char ? 'Imprimante connectée : <b>' + esc(bt.name) + '</b>.' : 'Au premier reçu, choisissez votre imprimante dans la liste Bluetooth (Chrome sur Android ou ordinateur).'}</p>` : ''}`;
+    ${cur.startsWith('bt') ? `<p style="color:var(--muted-ink);font-size:13px;margin:0">${bt.char ? 'Imprimante connectée : <b>' + esc(bt.name) + '</b>.' : 'Au premier reçu, choisissez votre imprimante dans la liste Bluetooth (Chrome sur Android ou ordinateur).'}</p>` : ''}`;
 }
 
 // Impression Bluetooth directe (Web Bluetooth + commandes ESC/POS), pour les
@@ -637,13 +637,13 @@ const LOGO_H = 201;
 // Image raster ESC/POS (GS v 0), découpée en bandes de 24 lignes pour ne pas saturer la mémoire de l’imprimante.
 // stride = octets par ligne dans « bytes » ; widthBytes = octets réellement envoyés (on coupe le blanc à droite).
 function rasterCmd(bytes, stride, widthBytes, height) {
-  const out = [];
+  const bands = [];
   for (let y = 0; y < height; y += 24) {
-    const h = Math.min(24, height - y);
-    out.push(0x1d, 0x76, 0x30, 0, widthBytes & 255, widthBytes >> 8, h & 255, h >> 8);
-    for (let r = y; r < y + h; r++) for (let x = 0; x < widthBytes; x++) out.push(bytes[r * stride + x]);
+    const h = Math.min(24, height - y), band = [0x1d, 0x76, 0x30, 0, widthBytes & 255, widthBytes >> 8, h & 255, h >> 8];
+    for (let r = y; r < y + h; r++) for (let x = 0; x < widthBytes; x++) band.push(bytes[r * stride + x]);
+    bands.push(band);
   }
-  return out;
+  return bands;
 }
 function logoCmd() { const bin = atob(LOGO_RASTER); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return rasterCmd(bytes, 48, 40, LOGO_H); }
 // QR code dessiné point par point (fonctionne même si l’imprimante n’a pas de QR intégré), centré sur 384 points.
@@ -655,14 +655,20 @@ function qrCmd(text) {
   }
   return rasterCmd(bytes, 48, Math.min(48, Math.ceil((left + size) / 8)), size);
 }
-function escposTicket(sale) {
-  const W = 32, out = [];
+// Le ticket est découpé en morceaux : après chaque bande d’image (24 lignes de points),
+// on laisse à l’imprimante le temps de l’imprimer, sinon sa mémoire déborde et la
+// suite du reçu (articles, prix, QR code) est perdue.
+function escposTicket(sale, withLogo = true) {
+  const W = 32, parts = [];
+  let out = [];
+  const flush = (pause) => { if (out.length) parts.push({ bytes: new Uint8Array(out), pause }); out = []; };
+  const image = (cmd) => { flush(0); for (const band of cmd) { out.push(...band); flush(160); } };
   const raw = (...b) => out.push(...b);
   const text = (t) => { for (const ch of ascii(t)) out.push(ch.charCodeAt(0)); out.push(10); };
   const pair = (a, b) => { a = ascii(a); b = ascii(b); const room = W - b.length - 1; text(a.length > room ? a.slice(0, room) + ' ' + b : a + ' '.repeat(W - a.length - b.length) + b); };
   const hr = () => text('-'.repeat(W));
   raw(0x1b, 0x40);                       // initialisation
-  raw(...logoCmd()); raw(10);            // logo
+  if (withLogo) { image(logoCmd()); raw(10); } // logo
   raw(0x1b, 0x61, 1);                    // centré
   raw(0x1b, 0x45, 1, 0x1d, 0x21, 0x01); text('MASSAGUI FILS SARL.U'); raw(0x1b, 0x45, 0, 0x1d, 0x21, 0);
   text(shopName(sale.shop));
@@ -674,26 +680,35 @@ function escposTicket(sale) {
   pair('Paiement', payLabel(sale.pay));
   if (sale.customer) { pair('Client', sale.customer); raw(0x1b, 0x61, 1, 0x1b, 0x45, 1); text('A PAYER (CREDIT)'); raw(0x1b, 0x45, 0, 0x1b, 0x61, 0); }
   hr();
-  raw(...qrCmd(receiptUrl(sale)));       // QR code de vérification
+  raw(10); image(qrCmd(receiptUrl(sale))); raw(10); // QR code de vérification
   raw(0x1b, 0x61, 1); text('Scannez pour verifier ce recu'); raw(0x1b, 0x61, 0); hr();
   raw(0x1b, 0x61, 1); text('Merci de votre visite !'); text('Demonstration - recu non valable'); raw(0x1b, 0x61, 0);
   raw(0x1b, 0x64, 4);                    // avance de 4 lignes (coupe à la main)
-  return new Uint8Array(out);
+  flush(0);
+  return parts;
 }
-// Envoi par paquets : on tente 180 octets, et on repasse à 20 si l’imprimante les refuse.
-async function btWrite(c, data) {
-  const noResp = c.properties.writeWithoutResponse && c.writeValueWithoutResponse;
-  let size = bt.chunk || 180;
-  for (let i = 0; i < data.length;) {
-    const chunk = data.slice(i, i + size);
-    try {
-      if (noResp) await c.writeValueWithoutResponse(chunk); else await c.writeValue(chunk);
-    } catch (e) {
-      if (size > 20) { size = 20; bt.chunk = 20; continue; }
-      throw e;
+// Envoi prudent : écriture avec accusé de réception quand l’imprimante le permet
+// (elle confirme chaque paquet), paquets de 180 octets ramenés à 20 si refusés,
+// et pause après chaque bande d’image.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function btWrite(c, parts, onProgress) {
+  const withResp = c.properties.write && (c.writeValueWithResponse || c.writeValue);
+  const send = (chunk) => withResp ? (c.writeValueWithResponse ? c.writeValueWithResponse(chunk) : c.writeValue(chunk)) : c.writeValueWithoutResponse(chunk);
+  const total = parts.reduce((n, x) => n + x.bytes.length, 0);
+  let done = 0, size = bt.chunk || 180;
+  for (const part of parts) {
+    const data = part.bytes;
+    for (let i = 0; i < data.length;) {
+      const chunk = data.slice(i, i + size);
+      try { await send(chunk); } catch (e) {
+        if (size > 20) { size = 20; bt.chunk = 20; continue; }
+        throw e;
+      }
+      i += chunk.length; done += chunk.length;
+      await sleep(withResp ? 5 : (size > 20 ? 40 : 20));
     }
-    i += chunk.length;
-    if (noResp) await new Promise((r) => setTimeout(r, size > 20 ? 30 : 12));
+    if (part.pause) await sleep(part.pause);
+    if (onProgress) onProgress(Math.round((done / total) * 100));
   }
 }
 async function printBluetooth(sale) {
@@ -703,8 +718,11 @@ async function printBluetooth(sale) {
   }
   try {
     const c = await btConnect();
-    state.flash = 'Impression en cours…'; render();
-    await btWrite(c, escposTicket(sale));
+    const note = document.createElement('p');
+    note.className = 'flash'; note.setAttribute('role', 'status'); note.textContent = 'Impression en cours… 0 %';
+    document.querySelector('.flash')?.remove(); document.body.appendChild(note);
+    try { await btWrite(c, escposTicket(sale, getPrinter() === 'bt'), (pct) => { note.textContent = `Impression en cours… ${pct} %`; }); }
+    finally { note.remove(); }
     state.flash = 'Reçu envoyé à ' + bt.name + '.'; render();
   } catch (e) {
     if (e && e.name === 'NotFoundError') return; // liste fermée sans choisir
@@ -715,7 +733,7 @@ async function printBluetooth(sale) {
 }
 function printReceipt(no) {
   const sale = state.sales.find((x) => x.no === no); if (!sale) return;
-  if (getPrinter() === 'bt') { printBluetooth(sale); return; }
+  if (getPrinter().startsWith('bt')) { printBluetooth(sale); return; }
   const old = document.getElementById('receipt-frame'); if (old) old.remove();
   const frame = document.createElement('iframe');
   frame.id = 'receipt-frame'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
