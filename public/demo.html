@@ -230,6 +230,20 @@ td .sub2 { display: block; color: var(--muted-ink); font-size: 13px; }
 .badge.out { background: #f8dcd7; color: var(--danger); }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .acts .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.dialog.settings { width: min(980px, 100%); text-align: left; }
+.setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+.setgrid section { border: 1px solid var(--border); border-radius: 16px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
+.setgrid h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.setgrid .hint { font-size: 12px; font-weight: 500; color: var(--muted-ink); }
+.setgrid .status { margin: 0; font-size: 13px; color: var(--muted-ink); }
+.setgrid .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.setgrid .row2 .btn { min-height: 44px; padding: 0 10px; }
+.dialog label.chk { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; font-weight: 600; cursor: pointer; }
+.dialog label.chk input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--forest, #0f3d2e); }
+.dialog label.chk small { display: block; font-weight: 500; color: var(--muted-ink); font-size: 12px; }
+.setgrid .preview { grid-row: span 3; background: var(--muted, #f2f4f3); }
+.tprev { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: grid; place-items: center; max-height: 70vh; overflow: auto; color: var(--muted-ink); font-size: 13px; }
+.tprev canvas { width: 100%; max-width: 288px; height: auto; image-rendering: pixelated; }
 .qrbox { width: 96px; flex: none; background: #fff; } .qrbox svg { display: block; width: 100%; height: auto; }
 .btn.rprint { min-height: 44px; width: 44px; padding: 0; } .btn.rprint svg { width: 20px; height: 20px; }
 td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
@@ -512,6 +526,7 @@ function checkout() {
   }
   state.cart = []; state.cartOpen = false; state.pay = 'cash'; state.received = ''; state.customer = ''; state.phone = ''; state.pickedId = null;
   render(); showReceipt(sale);
+  if (printSettings.autoPrint) printReceipt(sale.no);
 }
 
 function showReceipt(sale) {
@@ -541,78 +556,92 @@ function showReceipt(sale) {
 // (Dans la vraie appli, le QR porterait seulement le n° du reçu, vérifié en base.)
 const b64url = (str) => btoa(String.fromCharCode(...new TextEncoder().encode(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
+// Contenu du QR réduit au strict minimum (n° . total . date-heure . boutique . paiement . nb d’articles) :
+// moins de données = QR plus simple = gros carrés qui restent lisibles malgré la bavure thermique.
 function receiptUrl(sale) {
-  const data = { n: sale.no, s: shopName(sale.shop), d: new Date().toLocaleDateString('fr-FR'), t: sale.time, c: sale.by,
-    l: sale.lines.map((l) => { const p = prod(l.id); return [p.name, l.q, p.price]; }), p: payLabel(sale.pay), ...(sale.customer ? { k: sale.customer } : {}) };
-  return location.href.split('#')[0].split('?')[0] + '#recu=' + b64url(JSON.stringify(data));
+  const d = new Date(), pad = (v) => String(v).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${String(sale.time).replace(':', '')}`;
+  const fields = [sale.no, sale.total, stamp, SHOPS.findIndex((x) => x.id === sale.shop), PAYMENTS.findIndex((x) => x[0] === sale.pay), sale.lines.reduce((n, l) => n + l.q, 0)];
+  return location.href.split('#')[0].split('?')[0] + '#r=' + fields.join('.');
 }
 function makeQr(text) { const q = qrcode(0, 'L'); q.addData(text, 'Byte'); q.make(); return q; }
 const qrSvg = (text, cell) => makeQr(text).createSvgTag({ cellSize: cell, margin: cell * 2, scalable: true });
 // Page « Vérification du reçu », ouverte en scannant le QR code.
 function showVerification(raw) {
   let r;
-  try { r = JSON.parse(unb64url(raw)); } catch (e) { r = null; }
+  try {
+    if (raw.startsWith('r=')) {
+      const [n, m, st, si, pi, i] = raw.slice(2).split('.');
+      const pay = PAYMENTS[Number(pi)] || ['', '?'];
+      r = { n, m: Number(m), d: `${st.slice(6, 8)}/${st.slice(4, 6)}/${st.slice(0, 4)}`, t: `${st.slice(8, 10)}:${st.slice(10, 12)}`, s: (SHOPS[Number(si)] || { name: '' }).name, p: pay[1], i: Number(i), k: pay[0] === 'credit' ? 'voir le dossier client' : '' };
+      if (!n || !st || isNaN(r.m)) r = null;
+    } else {
+    const txt = unb64url(raw);
+    if (txt.startsWith('{')) r = JSON.parse(txt);
+    else { const [n, s2, d, t, m, p2, i, k] = txt.split('|'); r = { n, s: s2, d, t, m: Number(m), p: p2, i: Number(i), k }; }
+    }
+  } catch (e) { r = null; }
   const box = (inner) => `<main style="max-width:440px;margin:24px auto;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#10231b">${inner}</main>`;
   if (!r || !r.n) { document.body.innerHTML = box('<h1 style="font-family:Georgia,serif">Reçu illisible</h1><p>Ce QR code ne correspond à aucun reçu.</p>'); return; }
-  const total = r.l.reduce((a, [, q, pr]) => a + q * pr, 0);
+  const total = r.l ? r.l.reduce((a, [, q, pr]) => a + q * pr, 0) : r.m;
   const row = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;gap:12px;${st}"><span>${a}</span><span style="text-align:right">${b}</span></div>`;
   document.title = 'Vérification du reçu ' + r.n;
   document.body.innerHTML = box(`<img src="demo-logo.jpg" alt="Massagui et Fils" style="display:block;width:180px;margin:0 auto 12px">
     <p style="background:#e3f4ea;color:#0d5c36;border-radius:12px;padding:10px 14px;font-weight:600;margin:0 0 14px">✓ Reçu émis par Massagui et Fils — ${esc(r.s)}</p>
     <div style="background:#fff;border:1px solid #dfe5e1;border-radius:16px;padding:16px;font:14px/1.5 ui-monospace,monospace">
-      ${row('Reçu', '<b>' + esc(r.n) + '</b>')}${row('Date', esc(r.d + ' ' + r.t))}${row('Caissier', esc(r.c))}<hr style="border:0;border-top:1px dashed #9aa">
-      ${r.l.map(([n, q, pr]) => `<div>${esc(n)}</div>${row(q + ' x ' + fmt(pr), fmt(q * pr))}`).join('')}<hr style="border:0;border-top:1px dashed #9aa">
+      ${row('Reçu', '<b>' + esc(r.n) + '</b>')}${row('Date', esc(r.d + ' ' + r.t))}${r.c ? row('Caissier', esc(r.c)) : ''}<hr style="border:0;border-top:1px dashed #9aa">
+      ${r.l ? r.l.map(([n, q, pr]) => `<div>${esc(n)}</div>${row(q + ' x ' + fmt(pr), fmt(q * pr))}`).join('') : row('Articles', esc(r.i))}<hr style="border:0;border-top:1px dashed #9aa">
       ${row('<b>TOTAL</b>', '<b>' + money(total) + '</b>', 'font-size:16px')}${row('Paiement', esc(r.p))}${r.k ? row('Client', esc(r.k)) + row('<b>Statut</b>', '<b>À payer (crédit)</b>') : ''}
     </div>
     <p style="color:#5b6b63;font-size:13px">Démonstration : ce reçu d’exemple n’a pas de valeur. Dans la vraie application, cette page vérifiera le reçu dans la base de données.</p>`);
 }
 
-// Impression du reçu sur imprimante thermique 58 mm (zone imprimable ≈ 48 mm).
-// Le ticket est imprimé dans un cadre caché, avec sa propre règle @page,
-// pour ne pas toucher à la mise en page de l’écran.
-function receiptTicket(sale) {
-  const line = (a, b, bold) => `<div class="r${bold ? ' b' : ''}"><span>${a}</span><span>${b}</span></div>`;
-  const items = sale.lines.map((l) => { const p = prod(l.id); return `<div class="it">${esc(p.name)}</div>${line(`${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q))}`; }).join('');
-  const credit = sale.customer ? line('Client', esc(sale.customer)) + `<div class="c b">À PAYER (CRÉDIT)</div>` : '';
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu ${sale.no}</title><style>
-    @page { size: 58mm auto; margin: 0; }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; background: #fff; color: #000; }
-    body { width: 58mm; padding: 2mm 5mm 6mm; font: 11px/1.35 ui-monospace, 'Courier New', monospace; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .c { text-align: center; } .b { font-weight: 700; }
-    .t { font-size: 13px; font-weight: 700; text-align: center; letter-spacing: .02em; }
-    hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }
-    .r { display: flex; justify-content: space-between; gap: 6px; } .r span:last-child { text-align: right; white-space: nowrap; }
-    .it { margin-top: 3px; word-break: break-word; }
-    .tot { font-size: 13px; }
-    .logo { display: block; width: 48mm; height: auto; margin: 0 auto 1mm; image-rendering: pixelated; }
-    .qr { width: 30mm; margin: 2mm auto 1mm; } .qr svg { display: block; width: 100%; height: auto; }
-  </style></head><body>
-    <img class="logo" src="${new URL('demo-logo-thermal.png', location.href).href}" alt="">
-    <div class="t">MASSAGUI FILS SARL.U</div>
-    <div class="c">${esc(shopName(sale.shop))}</div><hr>
-    ${line('Reçu', sale.no)}${line('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`)}${line('Caissier', esc(sale.by))}<hr>
-    ${items}<hr>
-    <div class="tot">${line('TOTAL', money(sale.total), true)}</div>
-    ${line('Paiement', esc(payLabel(sale.pay)))}${credit}<hr>
-    <div class="qr">${qrSvg(receiptUrl(sale), 4)}</div>
-    <div class="c" style="font-size:9px">Scannez pour vérifier ce reçu</div><hr>
-    <div class="c">Merci de votre visite !</div>
-    <div class="c" style="font-size:9px;margin-top:4px">Démonstration — reçu non valable</div>
-  </body></html>`;
-}
+// ───────────────────────── Impression des reçus ─────────────────────────
+// Le ticket est dessiné comme UNE image (texte, logo et QR compris), puis envoyé
+// tel quel à l’imprimante : ce qu’on voit dans l’aperçu est exactement ce qui sort.
+// (Sur l’imprimante 617-R58P, le texte envoyé en commandes ESC/POS ne sortait pas,
+// alors que les images s’impriment bien. Bonus : les accents s’impriment.)
+
 // Choix de l’imprimante, mémorisé sur cet appareil.
-const PRINTERS = [['bt', 'Bluetooth 58 mm (617-R58P)'], ['bt-lite', 'Bluetooth 58 mm, sans logo (plus rapide)'], ['browser', 'Thermique 58 mm (navigateur)']];
-function getPrinter() { try { const v = localStorage.getItem('mg-demo-printer'); return PRINTERS.some(([k]) => k === v) ? v : 'bt'; } catch (e) { return 'bt'; } }
+const PRINTERS = [['bt', 'Bluetooth (617-R58P)'], ['browser', 'Imprimante du navigateur (USB / ordinateur)']];
+function getPrinter() { try { const v = localStorage.getItem('mg-demo-printer'); return v === 'browser' ? 'browser' : 'bt'; } catch (e) { return 'bt'; } }
 function setPrinter(v) { try { localStorage.setItem('mg-demo-printer', v); } catch (e) {} }
+
+// Réglages de l’imprimante thermique (mémorisés sur cet appareil).
+const PRINT_DEFAULTS = {
+  paper: 58,            // largeur du rouleau : 58 ou 80 mm
+  margin: 1,            // marge gauche/droite en mm
+  darkness: 'normal',   // noirceur : clair / normal / fonce
+  textSize: 'normal',   // petit / normal / grand
+  bold: false,          // tout le texte en gras
+  logo: true,           // logo en haut du ticket
+  header: 'MASSAGUI FILS SARL.U',
+  showShop: true, showCashier: true,
+  qr: true,             // QR code de vérification
+  qrSize: 'auto',       // auto / petit / moyen / grand
+  footer: 'Merci de votre visite !',
+  feed: 10,             // avance du papier en fin de ticket (mm)
+  copies: 1,            // nombre d’exemplaires
+  speed: 'normal',      // vitesse d’envoi Bluetooth : rapide / normal / lent
+  cut: false,           // coupe automatique (si l’imprimante a un massicot)
+  drawer: false,        // ouvrir le tiroir-caisse (si un tiroir est branché)
+  autoPrint: false,     // imprimer automatiquement après chaque vente
+};
+let printSettings = (() => { try { return { ...PRINT_DEFAULTS, ...JSON.parse(localStorage.getItem('mg-demo-print-settings') || '{}') }; } catch (e) { return { ...PRINT_DEFAULTS }; } })();
+function savePrintSettings() { try { localStorage.setItem('mg-demo-print-settings', JSON.stringify(printSettings)); } catch (e) {} }
+const DARKNESS = { clair: 110, normal: 150, fonce: 190 };            // seuil noir/blanc
+const TEXT_SCALE = { petit: 0.85, normal: 1, grand: 1.2 };
+const SPEED = { rapide: { chunk: 180, pause: 60 }, normal: { chunk: 180, pause: 140 }, lent: { chunk: 20, pause: 300 } };
+const QR_CELL = { petit: 6, moyen: 8, grand: 10 };
+
 function printerPicker() {
   const cur = getPrinter();
   return `<label class="f" style="margin-top:4px;min-width:0">Imprimante<select id="printer-choice">${PRINTERS.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    ${cur.startsWith('bt') ? `<p style="color:var(--muted-ink);font-size:13px;margin:0">${bt.char ? 'Imprimante connectée : <b>' + esc(bt.name) + '</b>.' : 'Au premier reçu, choisissez votre imprimante dans la liste Bluetooth (Chrome sur Android ou ordinateur).'}</p>` : ''}`;
+    ${cur === 'bt' ? `<p style="color:var(--muted-ink);font-size:13px;margin:0">${bt.char ? 'Imprimante connectée : <b>' + esc(bt.name) + '</b>.' : 'Au premier reçu, choisissez votre imprimante dans la liste Bluetooth (Chrome sur Android ou ordinateur).'}</p>` : ''}
+    <button type="button" class="btn" data-settings>${icon('printer')} Réglages de l’imprimante</button>`;
 }
 
-// Impression Bluetooth directe (Web Bluetooth + commandes ESC/POS), pour les
-// petites imprimantes thermiques 58 mm : 384 points, 32 caractères par ligne.
+// Impression Bluetooth directe (Web Bluetooth), pour les petites imprimantes thermiques.
 const bt = { device: null, char: null, name: '' };
 // Services Bluetooth les plus courants sur ces imprimantes génériques.
 const BT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ff00-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb',
@@ -629,73 +658,104 @@ async function btConnect() {
   }
   throw new Error('NO_WRITE');
 }
-// Texte sans accents : ces imprimantes n’ont pas les lettres accentuées françaises.
-const ascii = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’‘]/g, "'").replace(/[—–]/g, '-').replace(/\s/g, ' ').replace(/[^\x20-\x7e]/g, '?');
-// Logo tramé en noir et blanc, 384 x LOGO_H points (1 bit par point, 48 octets par ligne).
-const LOGO_RASTER = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACoEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwADgLAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH+AAQKAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAd/gAAKDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB8P4AAAAoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHoD/AAABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAehQfwAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB6EgH8AAAAaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPgVNA/8AAALAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA6KkkoP/AAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADoQS1FD/wAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPSkVUK//+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AIKqF///gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwqgn9f///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfCAUf//7///AAAAAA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AAf/////4AAP/////VVQAUkpEfAy7AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAngAAf/////4AAf/////QAgAiSER/AR+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXAAAf/////8AA/////8AvgBVJSj/QxrA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABXAAA//////+AB/////AP9ACSkoX/8R+qGAAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAuAAA///////AD////wC/XgFISFP/31VNrAHyAAAAAAAAAAAAAAAAAAAAAAAAAAABeAAB///////AH///+AP16gKrKoVf/e2BbAagAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AAB///////gP///wC/etApQpFkvd1rA1wcAAAAAAAAAAAAAAAAAAAAAAAAAAAAC8AAB///////wf//+AP/13Aqqkpi/De9Aeh0AAAAAAAAAAAAAAAAAAAAAAAAAAAAB8AAD///////4///4B/9eqCqVSTgPQxVAHx4AAAAAAAAAAAAAAAAAAAAAAAAAAAAF4AAD///////8///gK/+rfFVIpPguERq+HbQUAAAAAAAAAAAAAAAAAAAAAAAAAAAB4AAH///5//////8Av/71qLVVEfAPAgvbzzj/gAAAAAAAAAAAAAAAAAAAAAAAAAAF4AAH///5//////wC//9e2dVUq/gdAxV/5/u14AAAAAAAAAAAAAAAAAAAAAAAAAADwAAP///4//////AT//7rbqqlR1AKAQ6v//fvMAAAAAAAAAAAAAAAAAAAAAAAAAAHwAAP///wf////8BP//9VtVVVLtAuARKB+/f0qAAAAAAAAAAAAAAAAAAAAAAAAAADwAAP///wf////4E//f2+26qSmqgKAhrA//+gFAAAAAAAAAAAAAAAAAAAAAAAAAAHwAAf///wP////gT/+/7TbW1VVJAKAQoAv/4AAgAAAAAAAAAAAAAAAAAAAAAAAAAHwAAf///gH///+BL/4/1tqrVUAkqKAioAP/1AAAAAAAAAAAAAAAAAAAAAAAAAAAAHgAA////gH///8Ef/5/22vdVVIAlVSRAAD//4AAAAAAAAAAAAAAAAAAAAAAAAAAAPgAA////gD///wR//z/7bZqqrgCAiq4AAA//+AAAAAAAAAAAAAAAAAAAAAAAAAAAHgAA////AB///hH//j/qlu1VXwAUUVAAAAP/7AAAAAAAAAAAAAAAAAAAAAAAAAAAPgAB////AA//+CX/3j/2ZVbtf4AAClAAAAB//gAAAAAAAAAAAAAAAAAAAAAAAAAAHgAB///+AA//4Iv/nj/td7tVf8AAAIBSqqAYdwAAAAAAAAAAAAAAAAAAAAAAAAAAPgAD///+AAf/wl//nh/qctVV/+AAAAIIWBU/HQAAAAAAAAAAAAAAAAAAAAAAAAAAHgAD///+AAP/CT//nx/e9ru3/vgAAClAIJP/y4AAAAAAAAAAAAAAAAAAAAAAAAAAHgAH///+AAP8FP//nw/qddbX+7gAAA//3///4sAAAAAAAAAAAAAAAAAAAAAAAAAAHwAH///8AAH4U///h4fbdrqv3+4AAK//////8cAAAAAAAAAAAAAAAAAAAAAAAAAAHgAH///8AADxS///w4ftc22/ersAAAf/////+EAAAAAAAAAAAAAAAAAAAAAAAAAADwAP///8AADCr///4cO2dbbd7+2AAFf/3//5+EAAAAAAAAAAAAAAAAAAAAAAAAAADwAP///4AAAFX///8GPbdtt/+rbAAA/////53CAAAAAAAAAAAAAAAAAAAAAAAAAABwAf///4AAAVP///+HGtBbX7X9tgAEv/3//sXAAAAAAAAAAAAAAAAAAAAAAAAAAABwAf///4AAAq/////jH2Jt//6rVYAC/////4HgAAAAAAAAAAAAAAAAAAAAAAAAAAA4A////wAABV/////zNbdev6vttoAVf/3//4DgAAAAAAAAAAAAAAAAAAAAAAAAAAA4A////wAADV/////zPuc1//1a1WAK///yDoBgAAAAAAAAAAAAAAAAAAAAAAAAAAAYA////L/6m3/////2dY+u/++2qpAn/AHgD4BAAAAAAAAAAAAAAAAAAAAAAAAAAAAMB///4f//jf/////2/p/L//rbVVBf3APADwAgAAAAAAAAAAAAAAAAAAAAAAAAAAAEB///gwAFRv//////9z/v//1qqqoveAbAH8AAAAAAAAAAAAAAAAAAAAAAAAAAAAACD//+AwAA4f/////37X/n//9VVSQ/+AfAH8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//+B0AD8f/////J/z/3VX7aqpUf8A+AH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AAAAEAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8AH4A+AB/wH/AB8AB/wPgPnwA//n/+AP/8+PgAP+AAAAAAAAAAAAAAAAAAAAAAAD8AH4A+AH/8P/wD+AH/8PgPDwB//n//AP/8+PgAf/gAAAAAAAAAAAAAAAAAAAAAAD+AP4B/AP/8f/wD+AP/+PgPnwA//n/+AP/8+PgA//wAAAAAAAAAAAAAAAAAAAAAAD/Af4B/AP/4//gH/Af/8PgPjwB//n/+AP/4+PgB//gAAAAAAAAAAAAAAAAAAAAAAD/g/4D/gfgQ+BgH/AfgYPgfHwA8AAfAAPgA+PgB8DAAAAAAAAAAAAAAAAAAAAAAAD/g/4D/gfgA/AAH/g+AAPgPjwB8AAfAAPgA+PgB8AAAAAAAAAAAAAAAAAAAAAAAAD/x/4H3wP8A/wAPvg+AAPgPHwA+pAPgAPgA+PgB/AAAAAAAAAAAAAAAAAAAAAAAAD/7/4H3wP/wf/APng+AAPgPjwB//AfAAP2w+PgB/8AAAAAAAAAAAAAAAAAAAAAAAD7/74Pj4H/4f/wfHw8D/PgPnwA//AfAAP/w+PgA//gAAAAAAAAAAAAAAAAAAAAAAD5/z4Pj4D/8H/4fHx8D/PgPDwB//APgAP/w+PgAf/gAAAAAAAAAAAAAAAAAAAAAAD4/j4fr8Af+A/4+D4+D/PgfnwA//AfAAP/w+PgAH/wAAAAAAAAAAAAAAAAAAAAAAD4fD4f/8AB+AH4//4+BfPgPHwB8AAfAAPqg+PgAAfwAAAAAAAAAAAAAAAAAAAAAAD4fD4f/+MB+YD8//8+AfPgfDwA8AAPgAPgA+PgAgHwAAAAAAAAAAAAAAAAAAAAAAD4OD4//+PA+8D5//8fAfPwfHwB8AAfAAPgA+PgB4HwAAAAAAAAAAAAAAAAAAAAAAD4ED5+A/f38/v5//+fx/H7/HwA//gfAAPgA+P/5+fwAAAAAAAAAAAAAAAAAAAAAAD4AD58Aff/8//74A+P//H/+DwB//wPgAPgA+P/7//wAAAAAAAAAAAAAAAAAAAAAAD4AD58Afv/4f/z4A+H/+D/8HwA//gfAAPgA+P/5//gAAAAAAAAAAAAAAAAAAAAAAD4AD78APj/wP/n4A/D/4B/4HwB//wfAAPgA+P/4f/AAAAAAAAAAAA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AAAgAMAAAAAAIFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGABAAIBABAIAwgAAAAAAAEAgAIAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+AAAAAAAAAwwAAAAAAAAAAAAAAAAAAkREAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUAAAAAAAAAAAAAAAAAAFf//9QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABbUAAAAAAAAAAAAAAV///oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAr9VIAAAAAAAAKv///6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC1Xaqqqqq3f/6//QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAApVUkqqta1VfqAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiqlVWtv7QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIqpSQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-const LOGO_H = 201;
-// Image raster ESC/POS (GS v 0), découpée en bandes de 24 lignes pour ne pas saturer la mémoire de l’imprimante.
-// stride = octets par ligne dans « bytes » ; widthBytes = octets réellement envoyés (on coupe le blanc à droite).
-function rasterCmd(bytes, stride, widthBytes, height) {
-  const bands = [];
-  for (let y = 0; y < height; y += 24) {
-    const h = Math.min(24, height - y), band = [0x1d, 0x76, 0x30, 0, widthBytes & 255, widthBytes >> 8, h & 255, h >> 8];
-    for (let r = y; r < y + h; r++) for (let x = 0; x < widthBytes; x++) band.push(bytes[r * stride + x]);
-    bands.push(band);
+function btForget() { try { bt.device?.gatt.disconnect(); } catch (e) {} bt.device = null; bt.char = null; bt.name = ''; bt.chunk = null; }
+
+const LOGO_IMG = new Image();
+LOGO_IMG.src = 'demo-logo-thermal.png';
+const logoReady = () => (LOGO_IMG.complete && LOGO_IMG.naturalWidth ? Promise.resolve() : new Promise((r) => { LOGO_IMG.onload = LOGO_IMG.onerror = r; setTimeout(r, 4000); }));
+
+// Dessine le ticket (fond blanc, encre noire) selon les réglages.
+async function ticketCanvas(sale, S = printSettings) {
+  const W = S.paper === 80 ? 576 : 384;                 // 8 points par mm (203 dpi)
+  const M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8);
+  const k = TEXT_SCALE[S.textSize] || 1;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = 3000;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, cv.height); g.fillStyle = '#000';
+  let y = 4;
+  const font = (px, bold) => { g.font = `${bold || S.bold ? 'bold ' : ''}${Math.round(px * k)}px Arial, Helvetica, sans-serif`; };
+  const step = (px) => Math.round(px * k * 1.3);
+  const center = (t, px, bold) => { font(px, bold); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(t, W / 2, y, W - 2 * M); y += step(px); };
+  const left = (t, px, bold) => { font(px, bold); g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(t, M, y, W - 2 * M); y += step(px); };
+  const pair = (a, b, px = 22, bold = false) => {
+    font(px, bold); g.textBaseline = 'top';
+    const bw = g.measureText(b).width;
+    g.textAlign = 'right'; g.fillText(b, W - M, y);
+    g.textAlign = 'left'; g.fillText(a, M, y, Math.max(40, W - 2 * M - bw - 10));
+    y += step(px);
+  };
+  const hr = () => { y += 4; for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2); y += 10; };
+  if (S.logo) {
+    await logoReady();
+    if (LOGO_IMG.naturalWidth) {
+      // taille exacte (384 points, marges déjà incluses dans l’image) : pas de redimensionnement qui abîmerait la trame
+      const lw = LOGO_IMG.naturalWidth, lh = LOGO_IMG.naturalHeight;
+      g.imageSmoothingEnabled = false; g.drawImage(LOGO_IMG, Math.round((W - lw) / 2), y, lw, lh); g.imageSmoothingEnabled = true; y += lh + 6;
+    }
   }
-  return bands;
-}
-function logoCmd() { const bin = atob(LOGO_RASTER); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return rasterCmd(bytes, 48, 40, LOGO_H); }
-// QR code dessiné point par point (fonctionne même si l’imprimante n’a pas de QR intégré), centré sur 384 points.
-function qrCmd(text) {
-  const q = makeQr(text), n = q.getModuleCount(), cell = Math.max(2, Math.min(4, Math.floor(220 / n))), size = n * cell, left = Math.floor((384 - size) / 2);
-  const bytes = new Uint8Array(48 * size);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    if (q.isDark(Math.floor(y / cell), Math.floor(x / cell))) { const X = left + x; bytes[y * 48 + (X >> 3)] |= 0x80 >> (X & 7); }
-  }
-  return rasterCmd(bytes, 48, Math.min(48, Math.ceil((left + size) / 8)), size);
-}
-// Le ticket est découpé en morceaux : après chaque bande d’image (24 lignes de points),
-// on laisse à l’imprimante le temps de l’imprimer, sinon sa mémoire déborde et la
-// suite du reçu (articles, prix, QR code) est perdue.
-function escposTicket(sale, withLogo = true) {
-  const W = 32, parts = [];
-  let out = [];
-  const flush = (pause) => { if (out.length) parts.push({ bytes: new Uint8Array(out), pause }); out = []; };
-  const image = (cmd) => { flush(0); for (const band of cmd) { out.push(...band); flush(160); } };
-  const raw = (...b) => out.push(...b);
-  const text = (t) => { for (const ch of ascii(t)) out.push(ch.charCodeAt(0)); out.push(10); };
-  const pair = (a, b) => { a = ascii(a); b = ascii(b); const room = W - b.length - 1; text(a.length > room ? a.slice(0, room) + ' ' + b : a + ' '.repeat(W - a.length - b.length) + b); };
-  const hr = () => text('-'.repeat(W));
-  raw(0x1b, 0x40);                       // initialisation
-  if (withLogo) { image(logoCmd()); raw(10); } // logo
-  raw(0x1b, 0x61, 1);                    // centré
-  raw(0x1b, 0x45, 1, 0x1d, 0x21, 0x01); text('MASSAGUI FILS SARL.U'); raw(0x1b, 0x45, 0, 0x1d, 0x21, 0);
-  text(shopName(sale.shop));
-  raw(0x1b, 0x61, 0);                    // à gauche
-  hr(); pair('Recu', sale.no); pair('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`); pair('Caissier', sale.by); hr();
-  sale.lines.forEach((l) => { const p = prod(l.id); text(p.name); pair(`  ${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q)); });
+  if (S.header) center(S.header, 26, true);
+  if (S.showShop) center(shopName(sale.shop), 22);
   hr();
-  raw(0x1b, 0x45, 1, 0x1d, 0x21, 0x01); pair('TOTAL', money(sale.total)); raw(0x1b, 0x45, 0, 0x1d, 0x21, 0);
+  pair('Reçu', sale.no); pair('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`); if (S.showCashier) pair('Caissier', sale.by);
+  hr();
+  sale.lines.forEach((l) => { const p = prod(l.id); left(p.name, 23, true); pair(`   ${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q)); y += 2; });
+  hr();
+  pair('TOTAL', money(sale.total), 28, true);
   pair('Paiement', payLabel(sale.pay));
-  if (sale.customer) { pair('Client', sale.customer); raw(0x1b, 0x61, 1, 0x1b, 0x45, 1); text('A PAYER (CREDIT)'); raw(0x1b, 0x45, 0, 0x1b, 0x61, 0); }
+  if (sale.customer) { pair('Client', sale.customer); center('À PAYER (CRÉDIT)', 24, true); }
   hr();
-  raw(10); image(qrCmd(receiptUrl(sale))); raw(10); // QR code de vérification
-  raw(0x1b, 0x61, 1); text('Scannez pour verifier ce recu'); raw(0x1b, 0x61, 0); hr();
-  raw(0x1b, 0x61, 1); text('Merci de votre visite !'); text('Demonstration - recu non valable'); raw(0x1b, 0x61, 0);
-  raw(0x1b, 0x64, 4);                    // avance de 4 lignes (coupe à la main)
-  flush(0);
+  if (S.qr) {
+    // QR code : gros carrés pour rester lisible malgré la « bavure » de l’impression thermique
+    const q = makeQr(receiptUrl(sale)), n = q.getModuleCount();
+    const auto = Math.max(4, Math.min(9, Math.floor(330 / (n + 4))));
+    const cell = Math.max(3, Math.min(QR_CELL[S.qrSize] || auto, Math.floor((W - 2 * M) / (n + 4))));
+    const size = n * cell, x0 = Math.round((W - size) / 2);
+    y += 2 * cell;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x0 + c * cell, y + r * cell, cell, cell);
+    y += size + 2 * cell;
+    center('Scannez pour vérifier ce reçu', 20);
+    hr();
+  }
+  if (S.footer) center(S.footer, 24, true);
+  center('Démonstration — reçu non valable', 18);
+  y += Math.round(Math.max(0, Math.min(40, S.feed)) * 8);   // avance du papier
+  const out = document.createElement('canvas');
+  out.width = W; out.height = Math.ceil(y / 24) * 24;
+  const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, W, out.height); o.drawImage(cv, 0, 0);
+  // Passage en noir et blanc pur, au seuil choisi (noirceur)
+  const th = DARKNESS[S.darkness] || 150, img = o.getImageData(0, 0, W, out.height), px = img.data;
+  for (let i = 0; i < px.length; i += 4) { const v = px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11 < th ? 0 : 255; px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255; }
+  o.putImageData(img, 0, 0);
+  return out;
+}
+// Image → commandes raster ESC/POS (GS v 0), en bandes de 24 lignes.
+function canvasToParts(cv, S = printSettings) {
+  const { width: W, height: H } = cv, wb = W / 8, px = cv.getContext('2d').getImageData(0, 0, W, H).data, parts = [];
+  const pause = (SPEED[S.speed] || SPEED.normal).pause;
+  parts.push({ bytes: new Uint8Array([0x1b, 0x40]), pause: 50 });                       // initialisation
+  if (S.drawer) parts.push({ bytes: new Uint8Array([0x1b, 0x70, 0, 25, 250]), pause: 100 }); // tiroir-caisse
+  for (let copy = 0; copy < Math.max(1, Math.min(5, S.copies)); copy++) {
+    for (let y0 = 0; y0 < H; y0 += 24) {
+      const h = Math.min(24, H - y0), band = new Uint8Array(8 + wb * h);
+      band.set([0x1d, 0x76, 0x30, 0, wb & 255, wb >> 8, h, 0]);
+      for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) if (px[((y0 + y) * W + x) * 4] < 128) band[8 + y * wb + (x >> 3)] |= 0x80 >> (x & 7);
+      parts.push({ bytes: band, pause });
+    }
+    if (S.cut) parts.push({ bytes: new Uint8Array([0x1d, 0x56, 0x01]), pause: 300 });  // coupe partielle
+  }
   return parts;
 }
-// Envoi prudent : écriture avec accusé de réception quand l’imprimante le permet
-// (elle confirme chaque paquet), paquets de 180 octets ramenés à 20 si refusés,
-// et pause après chaque bande d’image.
+async function escposTicket(sale) { return canvasToParts(await ticketCanvas(sale)); }
+
+// Envoi prudent : écriture avec accusé de réception quand l’imprimante le permet,
+// paquets ramenés à 20 octets si refusés, et pause après chaque bande d’image.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function btWrite(c, parts, onProgress) {
   const withResp = c.properties.write && (c.writeValueWithResponse || c.writeValue);
   const send = (chunk) => withResp ? (c.writeValueWithResponse ? c.writeValueWithResponse(chunk) : c.writeValue(chunk)) : c.writeValueWithoutResponse(chunk);
   const total = parts.reduce((n, x) => n + x.bytes.length, 0);
-  let done = 0, size = bt.chunk || 180;
+  let done = 0, size = bt.chunk || (SPEED[printSettings.speed] || SPEED.normal).chunk;
   for (const part of parts) {
     const data = part.bytes;
     for (let i = 0; i < data.length;) {
@@ -713,7 +773,7 @@ async function btWrite(c, parts, onProgress) {
 }
 async function printBluetooth(sale) {
   if (!navigator.bluetooth) {
-    alert('Ce navigateur ne peut pas parler à une imprimante Bluetooth.\n\nOuvrez la démo dans Chrome sur Android (ou sur ordinateur). Sur iPhone/iPad, Safari ne le permet pas : choisissez « Thermique 58 mm (navigateur) ».');
+    alert('Ce navigateur ne peut pas parler à une imprimante Bluetooth.\n\nOuvrez la démo dans Chrome sur Android (ou sur ordinateur). Sur iPhone/iPad, Safari ne le permet pas : choisissez « Imprimante du navigateur ».');
     return;
   }
   try {
@@ -721,9 +781,10 @@ async function printBluetooth(sale) {
     const note = document.createElement('p');
     note.className = 'flash'; note.setAttribute('role', 'status'); note.textContent = 'Impression en cours… 0 %';
     document.querySelector('.flash')?.remove(); document.body.appendChild(note);
-    try { await btWrite(c, escposTicket(sale, getPrinter() === 'bt'), (pct) => { note.textContent = `Impression en cours… ${pct} %`; }); }
+    try { await btWrite(c, await escposTicket(sale), (pct) => { note.textContent = `Impression en cours… ${pct} %`; }); }
     finally { note.remove(); }
     state.flash = 'Reçu envoyé à ' + bt.name + '.'; render();
+    if (document.getElementById('settings-form')) refreshSettingsStatus();
   } catch (e) {
     if (e && e.name === 'NotFoundError') return; // liste fermée sans choisir
     bt.char = null;
@@ -731,17 +792,115 @@ async function printBluetooth(sale) {
     alert('Impression impossible : ' + (e && e.message ? e.message : e) + '\n\nVérifiez que l’imprimante est allumée (voyant bleu), chargée, avec du papier, et proche du téléphone.');
   }
 }
-function printReceipt(no) {
-  const sale = state.sales.find((x) => x.no === no); if (!sale) return;
-  if (getPrinter().startsWith('bt')) { printBluetooth(sale); return; }
+// Impression par le navigateur : la même image, à la largeur du rouleau.
+async function printBrowser(sale) {
+  const cv = await ticketCanvas(sale), mm = printSettings.paper === 80 ? 72 : 48;
   const old = document.getElementById('receipt-frame'); if (old) old.remove();
   const frame = document.createElement('iframe');
   frame.id = 'receipt-frame'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(frame);
-  const doc = frame.contentWindow.document; doc.open(); doc.write(receiptTicket(sale)); doc.close();
+  const copies = Array.from({ length: Math.max(1, Math.min(5, printSettings.copies)) }, () => `<img src="${cv.toDataURL('image/png')}" alt="">`).join('');
+  const doc = frame.contentWindow.document;
+  doc.open();
+  doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu ${sale.no}</title><style>
+    @page { size: ${printSettings.paper}mm auto; margin: 0; }
+    html, body { margin: 0; padding: 0; background: #fff; }
+    img { display: block; width: ${mm}mm; height: auto; margin: 0 auto; image-rendering: pixelated; page-break-after: always; }
+  </style></head><body>${copies}</body></html>`);
+  doc.close();
   const imgs = [...doc.images].map((im) => (im.complete ? null : new Promise((r) => { im.onload = im.onerror = r; }))).filter(Boolean);
-  Promise.race([Promise.all(imgs), new Promise((r) => setTimeout(r, 3000))]).then(() => { frame.contentWindow.focus(); frame.contentWindow.print(); });
+  await Promise.race([Promise.all(imgs), sleep(3000)]);
+  frame.contentWindow.focus(); frame.contentWindow.print();
+}
+function printReceipt(no) {
+  const sale = state.sales.find((x) => x.no === no); if (!sale) return;
+  if (getPrinter() === 'bt') printBluetooth(sale); else printBrowser(sale);
+}
+
+// ───────── Fenêtre « Réglages de l’imprimante » (avec aperçu en direct) ─────────
+const sampleSale = () => state.sales.find((s) => s.shop === (state.shop === 'all' ? 'np1' : state.shop)) || state.sales[0];
+function settingsDialog() {
+  const S = { ...printSettings, printer: getPrinter() };
+  const sel = (key, label, opts) => `<label class="f">${label}<select data-set="${key}">${opts.map(([v, l]) => `<option value="${v}"${String(S[key]) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  const num = (key, label, min, max, unit) => `<label class="f">${label}<input type="number" inputmode="numeric" data-set="${key}" value="${S[key]}" min="${min}" max="${max}"><span class="hint">${unit}</span></label>`;
+  const txt = (key, label) => `<label class="f">${label}<input type="text" data-set="${key}" value="${esc(S[key])}" maxlength="40"></label>`;
+  const chk = (key, label, hint) => `<label class="chk"><input type="checkbox" data-set="${key}"${S[key] ? ' checked' : ''}><span>${label}${hint ? `<small>${hint}</small>` : ''}</span></label>`;
+  document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="set-title"><div class="dialog settings">
+    <div><h2 id="set-title" style="font-size:26px">Réglages de l’imprimante</h2><p style="color:var(--muted-ink)">Mémorisés sur cet appareil. L’aperçu montre exactement ce qui sortira.</p></div>
+    <div class="setgrid" id="settings-form">
+      <section><h3>Connexion</h3>
+        ${sel('printer', 'Imprimante', PRINTERS)}
+        <p class="status" id="bt-status"></p>
+        <div class="row2"><button type="button" class="btn" data-bt-connect>Connecter</button><button type="button" class="btn" data-bt-forget>Oublier</button></div>
+        <button type="button" class="btn green" data-test-print>${icon('printer')} Imprimer un ticket test</button>
+      </section>
+      <section><h3>Papier</h3>
+        ${sel('paper', 'Largeur du rouleau', [[58, '58 mm (48 mm imprimables)'], [80, '80 mm (72 mm imprimables)']])}
+        ${num('margin', 'Marges gauche et droite', 0, 6, 'mm')}
+        ${num('feed', 'Avance du papier à la fin', 0, 40, 'mm (pour déchirer)')}
+        ${chk('cut', 'Coupe automatique', 'Seulement si l’imprimante a un massicot (pas la 617-R58P).')}
+      </section>
+      <section><h3>Impression</h3>
+        ${sel('darkness', 'Noirceur', [['clair', 'Claire (si ça bave)'], ['normal', 'Normale'], ['fonce', 'Foncée (si c’est pâle)']])}
+        ${sel('textSize', 'Taille du texte', [['petit', 'Petite'], ['normal', 'Normale'], ['grand', 'Grande']])}
+        ${chk('bold', 'Tout le texte en gras')}
+        ${num('copies', 'Nombre d’exemplaires', 1, 5, 'ticket(s)')}
+        ${sel('speed', 'Vitesse d’envoi Bluetooth', [['rapide', 'Rapide'], ['normal', 'Normale'], ['lent', 'Lente (si le ticket est coupé)']])}
+      </section>
+      <section><h3>Contenu du reçu</h3>
+        ${chk('logo', 'Logo en haut')}
+        ${txt('header', 'Nom en en-tête')}
+        ${chk('showShop', 'Nom de la boutique')}
+        ${chk('showCashier', 'Nom du caissier')}
+        ${chk('qr', 'QR code de vérification')}
+        ${sel('qrSize', 'Taille du QR code', [['auto', 'Automatique'], ['petit', 'Petit'], ['moyen', 'Moyen'], ['grand', 'Grand']])}
+        ${txt('footer', 'Message de fin')}
+      </section>
+      <section><h3>Caisse</h3>
+        ${chk('autoPrint', 'Imprimer automatiquement après chaque vente')}
+        ${chk('drawer', 'Ouvrir le tiroir-caisse', 'Seulement si un tiroir est branché sur l’imprimante.')}
+      </section>
+      <section class="preview"><h3>Aperçu du ticket</h3><div id="ticket-preview" class="tprev" aria-live="polite">Préparation…</div></section>
+    </div>
+    <div class="dactions"><button type="button" class="btn" data-reset-settings>Rétablir les réglages d’origine</button><button type="button" class="btn green" data-close>Terminé</button></div>
+  </div></div>`;
+  refreshSettingsStatus(); refreshPreview();
+}
+function refreshSettingsStatus() {
+  const el = document.getElementById('bt-status'); if (!el) return;
+  el.textContent = getPrinter() !== 'bt' ? 'Impression par la fenêtre d’impression du navigateur.'
+    : !navigator.bluetooth ? 'Bluetooth indisponible dans ce navigateur (utilisez Chrome sur Android).'
+    : bt.char ? `Connectée : ${bt.name}` : 'Aucune imprimante connectée.';
+}
+let previewTimer = null;
+function refreshPreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    const box = document.getElementById('ticket-preview'), sale = sampleSale(); if (!box || !sale) return;
+    const cv = await ticketCanvas(sale);
+    box.innerHTML = ''; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Aperçu du ticket imprimé'); box.appendChild(cv);
+  }, 120);
+}
+function onSettingInput(el) {
+  const key = el.dataset.set;
+  if (key === 'printer') { setPrinter(el.value); refreshSettingsStatus(); return; }
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (['paper', 'margin', 'feed', 'copies'].includes(key)) { v = Number(v); if (isNaN(v)) return; }
+  printSettings[key] = v; savePrintSettings(); refreshPreview();
+}
+async function onSettingsClick(d) {
+  if ('settings' in d) { settingsDialog(); return true; }
+  if ('btConnect' in d) {
+    if (!navigator.bluetooth) { refreshSettingsStatus(); return true; }
+    try { await btConnect(); setPrinter('bt'); } catch (e) { if (e && e.name !== 'NotFoundError') alert('Connexion impossible : ' + (e.message || e)); bt.char = null; }
+    const s = document.querySelector('[data-set="printer"]'); if (s) s.value = getPrinter();
+    refreshSettingsStatus(); return true;
+  }
+  if ('btForget' in d) { btForget(); refreshSettingsStatus(); return true; }
+  if ('testPrint' in d) { const s = sampleSale(); if (s) { if (getPrinter() === 'bt') printBluetooth(s); else printBrowser(s); } return true; }
+  if ('resetSettings' in d) { printSettings = { ...PRINT_DEFAULTS }; savePrintSettings(); settingsDialog(); return true; }
+  return false;
 }
 
 function popular() {
@@ -853,7 +1012,7 @@ function expensesCard() {
 function viewVentes() {
   const f = dayFigures(shopSales(), shopExpenses()), cash = sum(shopSales().filter((s) => isToday(s) && s.pay === 'cash'));
   return `<div class="page">
-    <div class="phead"><div><h1>Mes ventes</h1><p>Vos ventes et leurs reçus, à réimprimer si besoin.</p></div><button type="button" class="btn green" data-go="caisse">${icon('plus')} Nouvelle vente</button></div>
+    <div class="phead"><div><h1>Mes ventes</h1><p>Vos ventes et leurs reçus, à réimprimer si besoin.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-settings>${icon('printer')} Réglages imprimante</button><button type="button" class="btn green" data-go="caisse">${icon('plus')} Nouvelle vente</button></div></div>
     ${dayBanner(f, [['Nombre de ventes', f.n], ['Dont espèces', money(cash)]])}
     <p class="credits">Ventes du jour − crédits non payés + anciens crédits réglés − dépenses. La journée va de 7h à 7h le lendemain.</p>
     ${expensesCard()}
@@ -1056,6 +1215,7 @@ document.addEventListener('click', (e) => {
   else if ('clear' in d) { state.search = ''; render(); document.getElementById('search').focus(); }
   else if ('cartToggle' in d) { state.cartOpen = !state.cartOpen; render(); }
   else if ('checkout' in d) checkout();
+  else if (['settings', 'btConnect', 'btForget', 'testPrint', 'resetSettings'].some((k) => k in d)) onSettingsClick(d);
   else if ('close' in d) document.getElementById('modal').innerHTML = '';
   else if (d.receipt) printReceipt(d.receipt);
   else if (d.role) {
@@ -1125,7 +1285,9 @@ document.addEventListener('submit', (e) => {
   render();
   document.getElementById(err.label ? 'exp-label' : err.amount ? 'exp-amount' : 'exp-label')?.focus();
 });
+document.addEventListener('input', (e) => { if (e.target.dataset?.set && e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') onSettingInput(e.target); });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset?.set) { onSettingInput(e.target); return; }
   if (e.target.id !== 'printer-choice') return;
   setPrinter(e.target.value);
   const no = document.querySelector('.dialog [data-receipt]')?.dataset.receipt;
@@ -1189,8 +1351,9 @@ const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
 if (start.startsWith('recu=')) showVerification(start.slice(5));
+else if (start.startsWith('r=')) showVerification(start);
 else render();
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('recu=')) { location.reload(); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('recu=') || v.startsWith('r=')) { location.reload(); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
 </body>
 </html>
