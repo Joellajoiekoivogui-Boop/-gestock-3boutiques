@@ -17,3 +17,4 @@ e2e-screenshots/
 .impeccable/review/
 .impeccable/tmp/
 .impeccable/questions/
+.env*

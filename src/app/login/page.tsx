@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Logo } from '@/components/app/logo';
+import { Button } from '@/components/ui/button';
 import { getSession, homePathFor } from '@/lib/auth';
 import type { Branding } from '@/lib/database.types';
 import { createClient } from '@/lib/supabase/server';
@@ -47,6 +48,13 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
           <h2 className="font-serif text-4xl font-bold">Connexion</h2>
           <p className="mt-2 mb-8 text-muted-foreground">Accès réservé au personnel. Les comptes sont créés par l’administrateur.</p>
           <LoginForm next={next} initialError={inactive ? 'Votre compte est désactivé. Contactez l’administrateur.' : null} />
+          <div className="mt-8 border-t pt-6">
+            <p className="mb-3 text-sm text-muted-foreground">Envie de découvrir l’application ?</p>
+            {/* Démonstration statique avec données d’exemple : aucune donnée réelle, aucun compte requis. */}
+            <Button asChild variant="outline" size="lg" className="w-full">
+              <a href="/demo.html">Essayer la démo (sans mot de passe)</a>
+            </Button>
+          </div>
         </div>
       </section>
     </main>
