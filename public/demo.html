@@ -244,6 +244,10 @@ td .sub2 { display: block; color: var(--muted-ink); font-size: 13px; }
 .setgrid .preview { grid-row: span 3; background: var(--muted, #f2f4f3); }
 .tprev { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: grid; place-items: center; max-height: 70vh; overflow: auto; color: var(--muted-ink); font-size: 13px; }
 .tprev canvas { width: 100%; max-width: 288px; height: auto; image-rendering: pixelated; }
+.credit.split .samt { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.credit.split .samt input { height: 48px; border: 1px solid var(--input); border-radius: 12px; padding: 0 14px; font: inherit; font-size: 18px; font-weight: 600; }
+.credit.split .pay.rest { grid-template-columns: 1fr 1fr; }
+.credit.split .sinfo { margin: 0; font-size: 14px; }
 .qrbox { width: 96px; flex: none; background: #fff; } .qrbox svg { display: block; width: 100%; height: auto; }
 .btn.rprint { min-height: 44px; width: 44px; padding: 0; } .btn.rprint svg { width: 20px; height: 20px; }
 td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
@@ -412,6 +416,15 @@ function addMovement(p, type, qty, reason) {
   ['Jus de baobab', 'bo', 15000, 12, 'Fait maison', 'cup'], ['Beignets', 'pd', 5000, 30, 'Sachet de 5', 'croissant'], ['Thé à la menthe', 'bo', 8000, null, '', 'coffee'],
 ].forEach(([name, cat, price, stock, desc, icon], i) => PRODUCTS.push({ id: 'q' + i, shop: 'np2', name, cat, price, stock, desc, icon }));
 const PAYMENTS = [['cash', 'Espèces'], ['om', 'Orange Money'], ['credit', 'Crédit'], ['other', 'Autre']];
+// « Autre » = paiement en deux parties : une partie en espèces maintenant,
+// le reste en Orange Money ou à crédit (dette). sale.parts = [{ m, a }, { m, a }].
+const PART_LABEL = { cash: 'Espèces', om: 'Orange Money', credit: 'Crédit (dette)' };
+const payParts = (s) => (s.pay === 'other' && s.parts ? s.parts : [{ m: s.pay, a: s.total }]);
+const creditPart = (s) => payParts(s).filter((x) => x.m === 'credit').reduce((t, x) => t + x.a, 0);
+const due = (s) => (s.paid ? 0 : creditPart(s));          // ce qui reste à payer
+const hadCredit = (s) => creditPart(s) > 0;
+const sumDue = (rows) => rows.reduce((t, s) => t + due(s), 0);
+const payText = (s) => (s.pay === 'other' && s.parts ? s.parts.map((x) => `${PART_LABEL[x.m]} ${fmt(x.a)}`).join(' + ') : payLabel(s.pay));
 const ICONS = {
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   pot: '<path d="M2 12h20"/><path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><path d="m4 8 16-4"/><path d="m8.86 6.78-.45-1.81a2 2 0 0 1 1.45-2.43l1.94-.48a2 2 0 0 1 2.43 1.46l.45 1.8"/>',
@@ -464,15 +477,15 @@ const inShop = (x) => state.shop === 'all' || x.shop === state.shop;
 const shopSales = () => state.sales.filter(inShop);
 const shopExpenses = () => state.expenses.filter(inShop);
 const sumAmount = (rows) => rows.reduce((t, r) => t + r.amount, 0);
-const unpaid = (s) => s.pay === 'credit' && !s.paid;
-const owed = (c) => sum(state.sales.filter((s) => s.customerId === c.id && unpaid(s)));
+const unpaid = (s) => due(s) > 0;
+const owed = (c) => sumDue(state.sales.filter((s) => s.customerId === c.id));
 const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 // Chiffres du jour : ventes du jour − crédits non payés du jour + anciens crédits réglés aujourd'hui.
 // … moins les dépenses payées avec l'argent de la caisse.
 function dayFigures(rows, expenses = []) {
   const today = rows.filter(isToday);
-  const sales = sum(today), credit = sum(today.filter(unpaid));
-  const settled = sum(rows.filter((s) => s.before && s.paid));
+  const sales = sum(today), credit = sumDue(today);
+  const settled = rows.filter((s) => s.before && s.paid).reduce((t, s) => t + creditPart(s), 0);
   const spent = sumAmount(expenses);
   return { sales, credit, settled, spent, cashed: sales - credit + settled - spent, n: today.length };
 }
@@ -519,12 +532,13 @@ function checkout() {
   const lines = state.cart.map((l) => ({ ...l }));
   lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) p.stock -= l.q; });
   const sale = recordSale(lines, state.pay, state.nextNo++, null, state.shop);
+  if (state.pay === 'other') { const a = splitAmount(); sale.parts = [{ m: 'cash', a }, { m: state.splitRest === 'credit' ? 'credit' : 'om', a: sale.total - a }]; }
   lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) addMovement(p, 'Vente', -l.q, 'Vente ' + sale.no); });
-  if (state.pay === 'credit') {
+  if (hadCredit(sale)) {
     const c = state.pickedId ? customer(state.pickedId) : openDossier(state.customer.trim(), state.phone.trim());
     sale.customerId = c.id; sale.customer = c.name; sale.phone = c.phone;
   }
-  state.cart = []; state.cartOpen = false; state.pay = 'cash'; state.received = ''; state.customer = ''; state.phone = ''; state.pickedId = null;
+  state.cart = []; state.cartOpen = false; state.pay = 'cash'; state.received = ''; state.customer = ''; state.phone = ''; state.pickedId = null; state.splitAmt = ''; state.splitRest = 'om';
   render(); showReceipt(sale);
   if (printSettings.autoPrint) printReceipt(sale.no);
 }
@@ -538,7 +552,7 @@ function showReceipt(sale) {
       <img src="demo-logo.jpg" alt="Massagui et Fils" style="display:block;width:150px;max-width:70%;height:auto;margin:0 auto 6px">
       <b style="display:block;text-align:center">MASSAGUI FILS SARL.U</b><hr><div class="row"><span>Boutique</span><span>${esc(shopName(sale.shop))}</span></div><hr>
       ${sale.lines.map((l) => `<div>${esc(prod(l.id).name)}</div><div class="row"><span>${l.q} x ${fmt(prod(l.id).price)}</span><span>${fmt(prod(l.id).price * l.q)}</span></div>`).join('')}
-      <hr><div class="row"><b>TOTAL</b><b>${money(sale.total)}</b></div><div class="row"><span>Paiement</span><span>${esc(payLabel(sale.pay))}</span></div>${sale.customer ? `<div class="row"><span>Client</span><span>${esc(sale.customer)}</span></div><div class="row"><b>Statut</b><b>À PAYER (CRÉDIT)</b></div>` : ''}
+      <hr><div class="row"><b>TOTAL</b><b>${money(sale.total)}</b></div>${payParts(sale).map((x) => `<div class="row"><span>${sale.pay === 'other' ? (x.m === 'credit' ? 'Reste à crédit' : PART_LABEL[x.m]) : 'Paiement'}</span><span>${sale.pay === 'other' ? fmt(x.a) : esc(payLabel(sale.pay))}</span></div>`).join('')}${sale.customer ? `<div class="row"><span>Client</span><span>${esc(sale.customer)}</span></div><div class="row"><b>Reste à payer</b><b>${money(creditPart(sale))}</b></div>` : ''}
       <hr><div style="display:flex;align-items:center;gap:10px"><div class="qrbox">${qrSvg(receiptUrl(sale), 3)}</div><span style="font-size:12px">Scannez pour vérifier ce reçu.</span></div>
     </div>
     <div class="dactions">
@@ -556,44 +570,51 @@ function showReceipt(sale) {
 // (Dans la vraie appli, le QR porterait seulement le n° du reçu, vérifié en base.)
 const b64url = (str) => btoa(String.fromCharCode(...new TextEncoder().encode(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
-// Contenu du QR réduit au strict minimum (n° . total . date-heure . boutique . paiement . nb d’articles) :
-// moins de données = QR plus simple = gros carrés qui restent lisibles malgré la bavure thermique.
+// Contenu du QR : n° . total . date-heure (AAAAMMJJHHMM) . boutique . paiement . articles
+// - paiement : c (espèces), o (Orange Money), k (crédit), ou en deux parties « c50000o55000 » / « c50000k55000 »
+// - articles : « p2x2-p13x1 » (code produit × quantité) ; noms et prix sont retrouvés dans le catalogue.
+// Contenu court = QR simple = gros carrés qui restent lisibles malgré la bavure thermique.
+// (Dans la vraie application, le QR porterait seulement le n° du reçu, vérifié dans la base.)
+const PAY_CODE = { cash: 'c', om: 'o', credit: 'k' }, CODE_PAY = { c: 'cash', o: 'om', k: 'credit' };
 function receiptUrl(sale) {
   const d = new Date(), pad = (v) => String(v).padStart(2, '0');
-  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${String(sale.time).replace(':', '')}`;
-  const fields = [sale.no, sale.total, stamp, SHOPS.findIndex((x) => x.id === sale.shop), PAYMENTS.findIndex((x) => x[0] === sale.pay), sale.lines.reduce((n, l) => n + l.q, 0)];
-  return location.href.split('#')[0].split('?')[0] + '#r=' + fields.join('.');
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${String(sale.time || '0000').replace(':', '')}`;
+  const pay = sale.pay === 'other' && sale.parts ? sale.parts.map((x) => PAY_CODE[x.m] + x.a).join('') : (PAY_CODE[sale.pay] || 'c');
+  const items = sale.lines.map((l) => `${l.id}x${l.q}`).join('-');
+  const fields = [sale.no, sale.total, stamp, SHOPS.findIndex((x) => x.id === sale.shop), pay, items];
+  return location.href.split('#')[0].split('?')[0] + '#v=' + fields.join('.');
 }
 function makeQr(text) { const q = qrcode(0, 'L'); q.addData(text, 'Byte'); q.make(); return q; }
 const qrSvg = (text, cell) => makeQr(text).createSvgTag({ cellSize: cell, margin: cell * 2, scalable: true });
 // Page « Vérification du reçu », ouverte en scannant le QR code.
 function showVerification(raw) {
-  let r;
+  let r = null;
   try {
-    if (raw.startsWith('r=')) {
-      const [n, m, st, si, pi, i] = raw.slice(2).split('.');
-      const pay = PAYMENTS[Number(pi)] || ['', '?'];
-      r = { n, m: Number(m), d: `${st.slice(6, 8)}/${st.slice(4, 6)}/${st.slice(0, 4)}`, t: `${st.slice(8, 10)}:${st.slice(10, 12)}`, s: (SHOPS[Number(si)] || { name: '' }).name, p: pay[1], i: Number(i), k: pay[0] === 'credit' ? 'voir le dossier client' : '' };
-      if (!n || !st || isNaN(r.m)) r = null;
-    } else {
-    const txt = unb64url(raw);
-    if (txt.startsWith('{')) r = JSON.parse(txt);
-    else { const [n, s2, d, t, m, p2, i, k] = txt.split('|'); r = { n, s: s2, d, t, m: Number(m), p: p2, i: Number(i), k }; }
-    }
+    const [n, m, st, si, pay, items] = raw.slice(2).split('.');
+    const parts = [...String(pay).matchAll(/([cok])(\d*)/g)].map(([, c, a]) => ({ m: CODE_PAY[c], a: Number(a) }));
+    const lines = String(items || '').split('-').filter(Boolean).map((x) => { const [id, q] = x.split('x'); const pr = prod(id); return { name: pr ? pr.name : 'Article ' + id, q: Number(q), price: pr ? pr.price : 0 }; });
+    r = { n, m: Number(m), d: `${st.slice(6, 8)}/${st.slice(4, 6)}/${st.slice(0, 4)}`, t: `${st.slice(8, 10)}h${st.slice(10, 12)}`, s: (SHOPS[Number(si)] || { name: '' }).name, parts, lines };
+    if (!n || !st || isNaN(r.m) || !parts.length) r = null;
   } catch (e) { r = null; }
   const box = (inner) => `<main style="max-width:440px;margin:24px auto;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#10231b">${inner}</main>`;
-  if (!r || !r.n) { document.body.innerHTML = box('<h1 style="font-family:Georgia,serif">Reçu illisible</h1><p>Ce QR code ne correspond à aucun reçu.</p>'); return; }
-  const total = r.l ? r.l.reduce((a, [, q, pr]) => a + q * pr, 0) : r.m;
+  if (!r) { document.body.innerHTML = box('<h1 style="font-family:Georgia,serif">Reçu illisible</h1><p>Ce QR code ne correspond à aucun reçu.</p>'); return; }
   const row = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;gap:12px;${st}"><span>${a}</span><span style="text-align:right">${b}</span></div>`;
+  const hr = '<hr style="border:0;border-top:1px dashed #9aa;margin:10px 0">';
+  const nArt = r.lines.reduce((t, l) => t + l.q, 0);
+  const split = r.parts.length > 1, owe = r.parts.filter((x) => x.m === 'credit').reduce((t, x) => t + (x.a || r.m), 0);
+  const payRows = split ? r.parts.map((x) => row(x.m === 'credit' ? 'Reste à crédit' : PART_LABEL[x.m], money(x.a))).join('') : row('Paiement', esc(payLabel(r.parts[0].m)));
   document.title = 'Vérification du reçu ' + r.n;
   document.body.innerHTML = box(`<img src="demo-logo.jpg" alt="Massagui et Fils" style="display:block;width:180px;margin:0 auto 12px">
     <p style="background:#e3f4ea;color:#0d5c36;border-radius:12px;padding:10px 14px;font-weight:600;margin:0 0 14px">✓ Reçu émis par Massagui et Fils — ${esc(r.s)}</p>
     <div style="background:#fff;border:1px solid #dfe5e1;border-radius:16px;padding:16px;font:14px/1.5 ui-monospace,monospace">
-      ${row('Reçu', '<b>' + esc(r.n) + '</b>')}${row('Date', esc(r.d + ' ' + r.t))}${r.c ? row('Caissier', esc(r.c)) : ''}<hr style="border:0;border-top:1px dashed #9aa">
-      ${r.l ? r.l.map(([n, q, pr]) => `<div>${esc(n)}</div>${row(q + ' x ' + fmt(pr), fmt(q * pr))}`).join('') : row('Articles', esc(r.i))}<hr style="border:0;border-top:1px dashed #9aa">
-      ${row('<b>TOTAL</b>', '<b>' + money(total) + '</b>', 'font-size:16px')}${row('Paiement', esc(r.p))}${r.k ? row('Client', esc(r.k)) + row('<b>Statut</b>', '<b>À payer (crédit)</b>') : ''}
+      ${row('Reçu', '<b>' + esc(r.n) + '</b>')}${row('Date', '<b>' + esc(r.d) + '</b>')}${row('Heure', '<b>' + esc(r.t) + '</b>')}${hr}
+      <div style="font-weight:700;margin-bottom:4px">Achats (${nArt} article${nArt > 1 ? 's' : ''})</div>
+      ${r.lines.map((l) => `<div style="margin-top:6px">${esc(l.name)}</div>${row(l.q + ' x ' + fmt(l.price), fmt(l.q * l.price))}`).join('')}${hr}
+      ${row('<b>TOTAL</b>', '<b>' + money(r.m) + '</b>', 'font-size:16px')}
+      ${split ? '<div style="margin-top:6px;font-weight:700">Paiement en deux parties</div>' : ''}${payRows}
+      ${owe ? row('<b>Reste à payer</b>', '<b>' + money(owe) + '</b>', 'color:#9a5b00') : ''}
     </div>
-    <p style="color:#5b6b63;font-size:13px">Démonstration : ce reçu d’exemple n’a pas de valeur. Dans la vraie application, cette page vérifiera le reçu dans la base de données.</p>`);
+    <p style="color:#5b6b63;font-size:13px">Démonstration : ce reçu d’exemple n’a pas de valeur. Dans la vraie application, cette page vérifiera le reçu dans la base de données (et indiquera si la dette a été réglée depuis).</p>`);
 }
 
 // ───────────────────────── Impression des reçus ─────────────────────────
@@ -702,8 +723,9 @@ async function ticketCanvas(sale, S = printSettings) {
   sale.lines.forEach((l) => { const p = prod(l.id); left(p.name, 23, true); pair(`   ${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q)); y += 2; });
   hr();
   pair('TOTAL', money(sale.total), 28, true);
-  pair('Paiement', payLabel(sale.pay));
-  if (sale.customer) { pair('Client', sale.customer); center('À PAYER (CRÉDIT)', 24, true); }
+  if (sale.pay === 'other') { left('Paiement en deux parties', 20, true); payParts(sale).forEach((x) => pair(x.m === 'credit' ? '   Reste à crédit' : '   ' + PART_LABEL[x.m], fmt(x.a))); }
+  else pair('Paiement', payLabel(sale.pay));
+  if (sale.customer) { pair('Client', sale.customer); pair('RESTE À PAYER', money(creditPart(sale)), 22, true); }
   hr();
   if (S.qr) {
     // QR code : gros carrés pour rester lisible malgré la « bavure » de l’impression thermique
@@ -909,6 +931,15 @@ function popular() {
   return new Set(Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id));
 }
 const creditReady = () => !!state.pickedId || state.customer.trim().length >= 2;
+const splitAmount = () => Number(String(state.splitAmt || '').replace(/\D/g, '')) || 0;
+const splitOk = () => { const a = splitAmount(), t = cartTotal(); return a > 0 && a < t && (state.splitRest !== 'credit' || creditReady()); };
+const canCheckout = () => state.cart.length > 0 && (state.pay === 'credit' ? creditReady() : state.pay === 'other' ? splitOk() : true);
+function splitInfo() {
+  const a = splitAmount(), t = cartTotal(), r = t - a;
+  if (!a) return '<span style="color:var(--muted-ink)">Saisissez le montant donné maintenant en espèces.</span>';
+  if (a >= t) return '<span style="color:var(--danger)">Le montant doit être inférieur au total (sinon choisissez « Espèces »).</span>';
+  return `Espèces <b>${money(a)}</b> · Reste <b>${money(r)}</b> en ${state.splitRest === 'credit' ? 'crédit (dette)' : 'Orange Money'}`;
+}
 function picks() {
   const q = norm(state.customer.trim()), d = state.phone.replace(/\D/g, '');
   if (q.length < 2 && d.length < 3) return '';
@@ -971,7 +1002,16 @@ function viewCaisse() {
           : `<div class="fields">
           <input id="cust" type="text" placeholder="Nom du client *" aria-label="Nom du client" value="${esc(state.customer)}" autocomplete="off">
           <input id="phone" type="tel" placeholder="Téléphone" aria-label="Téléphone du client" value="${esc(state.phone)}" autocomplete="off"></div><div class="picks" id="picks">${picks()}</div>`}</div>` : ''}
-        <button type="button" class="btn green go" data-checkout ${state.cart.length && (state.pay !== 'credit' || creditReady()) ? '' : 'disabled'}><span style="display:flex;align-items:center;gap:8px">${icon('ok')} ${state.pay === 'credit' ? 'Mettre à crédit' : 'Encaisser'}</span>${state.cart.length ? `<b>${money(total)}</b>` : ''}</button>
+        ${state.pay === 'other' && total > 0 ? `<div class="credit split"><p>Paiement en deux parties : le client paie une partie en espèces maintenant, et le reste en Orange Money ou à crédit.</p>
+          <label class="samt">Montant payé en espèces<input id="split-amt" type="text" inputmode="numeric" placeholder="Ex. ${fmt(Math.round(total / 2 / 1000) * 1000)}" value="${esc(state.splitAmt || '')}" autocomplete="off"></label>
+          <div class="pay rest" role="group" aria-label="Le reste en"><button type="button" data-split-rest="om" aria-pressed="${state.splitRest !== 'credit'}">${icon('phone')}<span>Reste en OM</span></button><button type="button" data-split-rest="credit" aria-pressed="${state.splitRest === 'credit'}">${icon('note')}<span>Reste à crédit</span></button></div>
+          <p class="sinfo" id="split-info" aria-live="polite">${splitInfo()}</p>
+          ${state.splitRest === 'credit' ? (state.pickedId
+          ? `<div class="picked"><span>Dossier : ${esc(customer(state.pickedId).name)}</span><button type="button" data-unpick>Changer</button></div>`
+          : `<div class="fields">
+          <input id="cust" type="text" placeholder="Nom du client *" aria-label="Nom du client" value="${esc(state.customer)}" autocomplete="off">
+          <input id="phone" type="tel" placeholder="Téléphone" aria-label="Téléphone du client" value="${esc(state.phone)}" autocomplete="off"></div><div class="picks" id="picks">${picks()}</div>`) : ''}</div>` : ''}
+        <button type="button" class="btn green go" data-checkout ${canCheckout() ? '' : 'disabled'}><span style="display:flex;align-items:center;gap:8px">${icon('ok')} ${state.pay === 'credit' ? 'Mettre à crédit' : 'Encaisser'}</span>${state.cart.length ? `<b>${money(total)}</b>` : ''}</button>
       </div>
     </aside>
     <div class="cartbar"><button type="button" class="btn green" data-cart-toggle><span style="display:flex;align-items:center;gap:8px">${icon('cart')} Panier (${cartCount()})</span><b>${money(total)}</b></button></div>
@@ -979,9 +1019,9 @@ function viewCaisse() {
 }
 
 function salesTable(limit) {
-  const rows = shopSales().filter(isToday).slice(0, limit).map((s) => `<tr><td><b style="font-weight:600">${s.no}</b>${state.shop === 'all' ? `<span class="shopname">${esc(shopName(s.shop))}</span>` : ''}<span class="sub">Aujourd’hui ${s.time} · ${esc(payLabel(s.pay))}</span></td>
+  const rows = shopSales().filter(isToday).slice(0, limit).map((s) => `<tr><td><b style="font-weight:600">${s.no}</b>${state.shop === 'all' ? `<span class="shopname">${esc(shopName(s.shop))}</span>` : ''}<span class="sub">Aujourd’hui ${s.time} · ${esc(payText(s))}</span></td>
     <td class="hide-sm">Aujourd’hui ${s.time}</td><td class="num hide-sm">${s.lines.reduce((n, l) => n + l.q, 0)}</td>
-    <td class="num"><b style="font-weight:600">${money(s.total)}</b></td><td class="hide-sm">${esc(payLabel(s.pay))}</td><td>${unpaid(s) ? '<span class="badge warn">À crédit</span>' : s.pay === 'credit' ? '<span class="badge">Crédit réglé</span>' : '<span class="badge">Payée</span>'}</td><td class="rp"><button type="button" class="btn rprint" data-receipt="${s.no}" aria-label="Imprimer le reçu ${s.no}" title="Imprimer le reçu (58 mm)">${icon('printer')}</button></td></tr>`).join('');
+    <td class="num"><b style="font-weight:600">${money(s.total)}</b></td><td class="hide-sm">${esc(payText(s))}</td><td>${unpaid(s) ? `<span class="badge warn">${s.pay === 'other' ? 'Reste ' + fmt(due(s)) : 'À crédit'}</span>` : hadCredit(s) ? '<span class="badge">Crédit réglé</span>' : '<span class="badge">Payée</span>'}</td><td class="rp"><button type="button" class="btn rprint" data-receipt="${s.no}" aria-label="Imprimer le reçu ${s.no}" title="Imprimer le reçu (58 mm)">${icon('printer')}</button></td></tr>`).join('');
   return `<div class="panel"><div class="twrap"><table><thead><tr><th>Reçu</th><th class="hide-sm">Date</th><th class="num hide-sm">Articles</th><th class="num">Montant</th><th class="hide-sm">Paiement</th><th>Statut</th><th class="rp"><span class="sr-only">Imprimer</span></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 const sum = (rows) => rows.reduce((s, r) => s + r.total, 0);
@@ -1025,8 +1065,8 @@ function barList(items, fmtValue) {
 }
 function viewBord() {
   const todays = shopSales().filter(isToday), total = sum(todays), n = todays.length, f = dayFigures(shopSales(), shopExpenses());
-  const rest = sum(shopSales().filter(unpaid));
-  const byPay = PAYMENTS.map(([code, label]) => { const r = todays.filter((s) => s.pay === code); return { label, value: sum(r), detail: `${r.length} vente(s) · ${total ? Math.round((sum(r) / total) * 100) : 0} %` }; }).filter((i) => i.value).sort((a, b) => b.value - a.value);
+  const rest = sumDue(shopSales());
+  const byPay = ['cash', 'om', 'credit'].map((code) => { const r = todays.filter((s) => payParts(s).some((x) => x.m === code)), v = r.reduce((t, s) => t + payParts(s).filter((x) => x.m === code).reduce((a, x) => a + x.a, 0), 0); return { label: payLabel(code), value: v, detail: `${r.length} vente(s) · ${total ? Math.round((v / total) * 100) : 0} %` }; }).filter((i) => i.value).sort((a, b) => b.value - a.value);
   const sold = {};
   todays.forEach((s) => s.lines.forEach((l) => { sold[l.id] = (sold[l.id] || 0) + l.q; }));
   const top = Object.entries(sold).map(([id, q]) => ({ label: prod(id).name, value: q, detail: money(q * prod(id).price), color: `var(--cat-${toneOf(prod(id).cat)})` })).sort((a, b) => b.value - a.value).slice(0, 5);
@@ -1048,7 +1088,7 @@ function viewCredits() {
   const q = norm(state.q.trim()), d = state.q.replace(/\D/g, '');
   const list = state.customers.filter((c) => !q || norm(c.name).includes(q) || (d.length >= 3 && c.phone.replace(/\D/g, '').includes(d)))
     .sort((a, b) => owed(b) - owed(a) || a.name.localeCompare(b.name));
-  const rest = sum(state.sales.filter(unpaid)), debtors = state.customers.filter((c) => owed(c) > 0).length;
+  const rest = sumDue(state.sales), debtors = state.customers.filter((c) => owed(c) > 0).length;
   return `<div class="page">
     <div class="phead"><div><h1>Clients à crédit</h1><p>Un dossier par client : ce qu’il doit et l’historique de ses crédits.</p></div></div>
     ${banner('Reste à encaisser', money(rest), [['Clients qui doivent', debtors], ['Dossiers', state.customers.length]])}
@@ -1060,7 +1100,7 @@ function viewCredits() {
 }
 function viewDossier() {
   const c = customer(state.dossier);
-  const rows = state.sales.filter((s) => s.customerId === c.id), o = owed(c), paid = sum(rows.filter((s) => s.paid));
+  const rows = state.sales.filter((s) => s.customerId === c.id), o = owed(c), paid = rows.filter((s) => s.paid).reduce((t, s) => t + creditPart(s), 0);
   return `<div class="page">
     <div><button type="button" class="back" data-view="credits">${icon('back')} Tous les clients</button></div>
     <div class="phead"><div><h1>${esc(c.name)}</h1><p>${esc(c.phone || 'Pas de téléphone')} · Dossier ouvert ${c.since === 'Aujourd’hui' ? 'aujourd’hui' : 'le ' + esc(c.since)}</p></div></div>
@@ -1068,13 +1108,13 @@ function viewDossier() {
     <div class="panel"><h2 style="padding:18px 20px 6px">Historique des crédits</h2><ul class="hist">${rows.map((s) => `<li>
       <div><b>${s.no}</b><small>${s.before ? esc(s.before) : 'Aujourd’hui ' + s.time} · ${esc(shopName(s.shop))} · ${s.lines.map((l) => l.q + ' × ' + esc(prod(l.id).name)).join(', ')}</small>
       ${s.paid ? `<small>Réglé ${s.paidWhen} en ${esc(payLabel(s.paidWith))}</small>` : ''}</div>
-      <div class="right">${money(s.total)}${unpaid(s) ? `<button type="button" class="btn green" data-settle="${s.no}">${icon('cash')} Encaisser</button>` : '<span class="badge">Réglé</span>'}</div></li>`).join('')}</ul></div></div>`;
+      <div class="right">${money(creditPart(s))}${s.pay === 'other' ? `<small style="display:block;font-weight:400">sur ${money(s.total)} (${fmt(s.parts[0].a)} payés en espèces)</small>` : ''}${unpaid(s) ? `<button type="button" class="btn green" data-settle="${s.no}">${icon('cash')} Encaisser</button>` : '<span class="badge">Réglé</span>'}</div></li>`).join('')}</ul></div></div>`;
 }
 function settleDialog(no, pay = 'cash') {
   const s = state.sales.find((r) => r.no === no);
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="st-title"><div class="dialog">
     <div><h2 id="st-title" style="font-size:26px">Encaisser le crédit</h2><p style="color:var(--muted-ink)">${esc(s.customer)} · reçu ${s.no}</p></div>
-    <p class="big">${money(s.total)}</p>
+    <p class="big">${money(creditPart(s))}</p>
     <div class="methods" role="group" aria-label="Payé en">${PAYMENTS.filter(([c]) => c !== 'credit').map(([c, l]) => `<button type="button" data-method="${c}" data-no="${no}" aria-pressed="${pay === c}">${icon(PAY_ICON[c])}${l}</button>`).join('')}</div>
     <div class="dactions"><button type="button" class="btn green" data-confirm="${no}" data-with="${pay}">${icon('ok')} Confirmer le paiement</button><button type="button" class="btn" data-close style="grid-column:1/-1">Annuler</button></div>
   </div></div>`;
@@ -1119,7 +1159,7 @@ function stockDialog(id, type) {
 function viewImpression() {
   const rows = shopSales().filter(isToday).slice().reverse(), valid = rows;
   const f = dayFigures(shopSales(), shopExpenses()), exps = shopExpenses(), all = state.shop === 'all';
-  const byPay = PAYMENTS.map(([code, label]) => { const r = valid.filter((x) => x.pay === code); return { label, n: r.length, total: sum(r) }; }).filter((x) => x.n);
+  const byPay = ['cash', 'om', 'credit'].map((code) => { const r = valid.filter((x) => payParts(x).some((y) => y.m === code)); return { label: payLabel(code), n: r.length, total: r.reduce((t, x) => t + payParts(x).filter((y) => y.m === code).reduce((a, y) => a + y.a, 0), 0) }; }).filter((x) => x.n);
   const sold = {};
   valid.forEach((x) => x.lines.forEach((l) => { sold[l.id] = (sold[l.id] || 0) + l.q; }));
   const products = Object.entries(sold).map(([id, q]) => ({ name: prod(id).name, q, total: q * prod(id).price })).sort((a, b) => b.q - a.q);
@@ -1146,7 +1186,7 @@ function viewImpression() {
       <h2>Produits vendus</h2><table><thead><tr><th>Produit</th><th class="num">Quantité</th><th class="num">Montant</th></tr></thead><tbody>
         ${products.length ? products.map((x) => `<tr><td>${esc(x.name)}</td><td class="num">${x.q}</td><td class="num">${money(x.total)}</td></tr>`).join('') : '<tr><td colspan="3">Aucun produit vendu.</td></tr>'}</tbody></table>
       <h2>Liste des ventes (${rows.length})</h2><table><thead><tr><th>Heure</th><th>Reçu</th>${all ? '<th>Boutique</th>' : ''}<th>Caissier</th><th>Paiement</th><th>Statut</th><th class="num">Montant</th></tr></thead><tbody>
-        ${rows.length ? rows.map((x) => `<tr><td>${x.time}</td><td style="white-space:nowrap">${x.no}</td>${all ? `<td>${esc(shopName(x.shop))}</td>` : ''}<td>${esc(x.by)}</td><td>${esc(payLabel(x.pay))}${x.customer ? `<div style="font-size:11px">${esc(x.customer)}</div>` : ''}</td><td>${unpaid(x) ? 'À crédit' : 'Payée'}</td><td class="num">${money(x.total)}</td></tr>`).join('') : `<tr><td colspan="${all ? 7 : 6}">Aucune vente ce jour-là.</td></tr>`}</tbody></table>
+        ${rows.length ? rows.map((x) => `<tr><td>${x.time}</td><td style="white-space:nowrap">${x.no}</td>${all ? `<td>${esc(shopName(x.shop))}</td>` : ''}<td>${esc(x.by)}</td><td>${esc(payText(x))}${x.customer ? `<div style="font-size:11px">${esc(x.customer)}</div>` : ''}</td><td>${unpaid(x) ? 'À crédit' : 'Payée'}</td><td class="num">${money(x.total)}</td></tr>`).join('') : `<tr><td colspan="${all ? 7 : 6}">Aucune vente ce jour-là.</td></tr>`}</tbody></table>
       <div class="sign"><p>Caissier(s) : <span></span></p><p>Administrateur : <span></span></p></div>
       <p style="font-size:11px;margin-top:12px">Imprimé le ${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} par ${esc(USERS.admin.name)}.</p>
     </article></div>`;
@@ -1210,6 +1250,7 @@ document.addEventListener('click', (e) => {
   else if (d.cat) { state.cat = d.cat; render(); }
   else if (d.qty) setQty(d.qty, inCart(d.qty) + Number(d.d));
   else if (d.pay) { state.pay = d.pay; state.received = ''; render(); }
+  else if (d.splitRest) { state.splitRest = d.splitRest; render(); }
   else if (d.recv) { state.received = state.received === d.recv ? '' : d.recv; render(); }
   else if ('empty' in d) { state.cart = []; state.received = ''; render(); }
   else if ('clear' in d) { state.search = ''; render(); document.getElementById('search').focus(); }
@@ -1246,12 +1287,19 @@ document.addEventListener('click', (e) => {
   }
 });
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'split-amt') {
+    const digits = e.target.value.replace(/\D/g, '');
+    state.splitAmt = digits; e.target.value = digits ? fmt(Number(digits)) : '';
+    const info = document.getElementById('split-info'); if (info) info.innerHTML = splitInfo();
+    const go = document.querySelector('[data-checkout]'); if (go) go.disabled = !canCheckout();
+    return;
+  }
   if (e.target.id === 'search') { state.search = e.target.value; render(); }
   else if (e.target.id === 'q') { state.q = e.target.value; render(); }
   else if (e.target.id === 'cust' || e.target.id === 'phone') {
     state[e.target.id === 'cust' ? 'customer' : 'phone'] = e.target.value;
     const go = document.querySelector('[data-checkout]');
-    if (go) go.disabled = !(state.cart.length && creditReady());
+    if (go) go.disabled = !canCheckout();
     const box = document.getElementById('picks'); if (box) box.innerHTML = picks();
   }
 });
@@ -1350,10 +1398,9 @@ state.movements.reverse();
 const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
-if (start.startsWith('recu=')) showVerification(start.slice(5));
-else if (start.startsWith('r=')) showVerification(start);
+if (start.startsWith('v=')) showVerification(start);
 else render();
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('recu=') || v.startsWith('r=')) { location.reload(); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('v=')) { location.reload(); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
 </body>
 </html>
