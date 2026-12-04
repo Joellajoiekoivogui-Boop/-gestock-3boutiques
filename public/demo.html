@@ -230,6 +230,8 @@ td .sub2 { display: block; color: var(--muted-ink); font-size: 13px; }
 .badge.out { background: #f8dcd7; color: var(--danger); }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .acts .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.btn.rprint { min-height: 44px; width: 44px; padding: 0; } .btn.rprint svg { width: 20px; height: 20px; }
+td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
 .mv-plus { color: #0b5c34; font-weight: 700; }
 .mv-minus { color: var(--danger); font-weight: 700; }
 .dialog label.f { display: grid; gap: 6px; text-align: left; font-size: 14px; font-weight: 600; }
@@ -520,12 +522,52 @@ function showReceipt(sale) {
       <hr><div class="row"><b>TOTAL</b><b>${money(sale.total)}</b></div><div class="row"><span>Paiement</span><span>${esc(payLabel(sale.pay))}</span></div>${sale.customer ? `<div class="row"><span>Client</span><span>${esc(sale.customer)}</span></div><div class="row"><b>Statut</b><b>À PAYER (CRÉDIT)</b></div>` : ''}
     </div>
     <div class="dactions">
-      <button type="button" class="btn green" data-close>${icon('printer')} Imprimer le reçu</button>
+      <button type="button" class="btn green" data-receipt="${sale.no}">${icon('printer')} Imprimer le reçu</button>
       <button type="button" class="btn" data-go="ventes">${icon('receipt')} Mes ventes</button>
       <button type="button" class="btn" data-close>${icon('plus')} Nouvelle vente</button>
     </div>
   </div></div>`;
-  document.querySelector('.dialog [data-close]').focus();
+  document.querySelector('.dialog [data-receipt]').focus();
+}
+
+// Impression du reçu sur imprimante thermique 58 mm (zone imprimable ≈ 48 mm).
+// Le ticket est imprimé dans un cadre caché, avec sa propre règle @page,
+// pour ne pas toucher à la mise en page de l’écran.
+function receiptTicket(sale) {
+  const line = (a, b, bold) => `<div class="r${bold ? ' b' : ''}"><span>${a}</span><span>${b}</span></div>`;
+  const items = sale.lines.map((l) => { const p = prod(l.id); return `<div class="it">${esc(p.name)}</div>${line(`${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q))}`; }).join('');
+  const credit = sale.customer ? line('Client', esc(sale.customer)) + `<div class="c b">À PAYER (CRÉDIT)</div>` : '';
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu ${sale.no}</title><style>
+    @page { size: 58mm auto; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+    body { width: 58mm; padding: 2mm 5mm 6mm; font: 11px/1.35 ui-monospace, 'Courier New', monospace; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .c { text-align: center; } .b { font-weight: 700; }
+    .t { font-size: 13px; font-weight: 700; text-align: center; letter-spacing: .02em; }
+    hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }
+    .r { display: flex; justify-content: space-between; gap: 6px; } .r span:last-child { text-align: right; white-space: nowrap; }
+    .it { margin-top: 3px; word-break: break-word; }
+    .tot { font-size: 13px; }
+  </style></head><body>
+    <div class="t">MASSAGUI FILS SARL.U</div>
+    <div class="c">${esc(shopName(sale.shop))}</div><hr>
+    ${line('Reçu', sale.no)}${line('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`)}${line('Caissier', esc(sale.by))}<hr>
+    ${items}<hr>
+    <div class="tot">${line('TOTAL', money(sale.total), true)}</div>
+    ${line('Paiement', esc(payLabel(sale.pay)))}${credit}<hr>
+    <div class="c">Merci de votre visite !</div>
+    <div class="c" style="font-size:9px;margin-top:4px">Démonstration — reçu non valable</div>
+  </body></html>`;
+}
+function printReceipt(no) {
+  const sale = state.sales.find((x) => x.no === no); if (!sale) return;
+  const old = document.getElementById('receipt-frame'); if (old) old.remove();
+  const frame = document.createElement('iframe');
+  frame.id = 'receipt-frame'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(frame);
+  const doc = frame.contentWindow.document; doc.open(); doc.write(receiptTicket(sale)); doc.close();
+  setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); }, 150);
 }
 
 function popular() {
@@ -606,8 +648,8 @@ function viewCaisse() {
 function salesTable(limit) {
   const rows = shopSales().filter(isToday).slice(0, limit).map((s) => `<tr><td><b style="font-weight:600">${s.no}</b>${state.shop === 'all' ? `<span class="shopname">${esc(shopName(s.shop))}</span>` : ''}<span class="sub">Aujourd’hui ${s.time} · ${esc(payLabel(s.pay))}</span></td>
     <td class="hide-sm">Aujourd’hui ${s.time}</td><td class="num hide-sm">${s.lines.reduce((n, l) => n + l.q, 0)}</td>
-    <td class="num"><b style="font-weight:600">${money(s.total)}</b></td><td class="hide-sm">${esc(payLabel(s.pay))}</td><td>${unpaid(s) ? '<span class="badge warn">À crédit</span>' : s.pay === 'credit' ? '<span class="badge">Crédit réglé</span>' : '<span class="badge">Payée</span>'}</td></tr>`).join('');
-  return `<div class="panel"><div class="twrap"><table><thead><tr><th>Reçu</th><th class="hide-sm">Date</th><th class="num hide-sm">Articles</th><th class="num">Montant</th><th class="hide-sm">Paiement</th><th>Statut</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    <td class="num"><b style="font-weight:600">${money(s.total)}</b></td><td class="hide-sm">${esc(payLabel(s.pay))}</td><td>${unpaid(s) ? '<span class="badge warn">À crédit</span>' : s.pay === 'credit' ? '<span class="badge">Crédit réglé</span>' : '<span class="badge">Payée</span>'}</td><td class="rp"><button type="button" class="btn rprint" data-receipt="${s.no}" aria-label="Imprimer le reçu ${s.no}" title="Imprimer le reçu (58 mm)">${icon('printer')}</button></td></tr>`).join('');
+  return `<div class="panel"><div class="twrap"><table><thead><tr><th>Reçu</th><th class="hide-sm">Date</th><th class="num hide-sm">Articles</th><th class="num">Montant</th><th class="hide-sm">Paiement</th><th>Statut</th><th class="rp"><span class="sr-only">Imprimer</span></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 const sum = (rows) => rows.reduce((s, r) => s + r.total, 0);
 function banner(label, value, facts) {
@@ -841,6 +883,7 @@ document.addEventListener('click', (e) => {
   else if ('cartToggle' in d) { state.cartOpen = !state.cartOpen; render(); }
   else if ('checkout' in d) checkout();
   else if ('close' in d) document.getElementById('modal').innerHTML = '';
+  else if (d.receipt) printReceipt(d.receipt);
   else if (d.role) {
     if (d.role === state.role) return;
     if (d.role === 'cashier') { state.adminShop = state.shop; state.shop = 'np1'; } else state.shop = state.adminShop;
