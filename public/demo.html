@@ -230,6 +230,7 @@ td .sub2 { display: block; color: var(--muted-ink); font-size: 13px; }
 .badge.out { background: #f8dcd7; color: var(--danger); }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .acts .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.qrbox { width: 96px; flex: none; background: #fff; } .qrbox svg { display: block; width: 100%; height: auto; }
 .btn.rprint { min-height: 44px; width: 44px; padding: 0; } .btn.rprint svg { width: 20px; height: 20px; }
 td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
 .mv-plus { color: #0b5c34; font-weight: 700; }
@@ -361,6 +362,7 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
 <nav class="bottom" id="bottom" aria-label="Navigation rapide"></nav>
 <div id="modal"></div>
 
+<script src="demo-qrcode.js"></script>
 <script>
 const CATS = [
   { id: 'af', name: 'Plats africains', tone: 1, icon: 'pot' }, { id: 'eu', name: 'Plats européens', tone: 2, icon: 'pizza' },
@@ -518,9 +520,11 @@ function showReceipt(sale) {
     <div><h2 id="ok-title">Vente enregistrée</h2><p style="color:var(--muted-ink)">Reçu n° <b style="color:var(--ink)">${sale.no}</b></p></div>
     <p class="big">${money(sale.total)}</p>
     <div class="receipt">
+      <img src="demo-logo.jpg" alt="Massagui et Fils" style="display:block;width:150px;max-width:70%;height:auto;margin:0 auto 6px">
       <b style="display:block;text-align:center">MASSAGUI FILS SARL.U</b><hr><div class="row"><span>Boutique</span><span>${esc(shopName(sale.shop))}</span></div><hr>
       ${sale.lines.map((l) => `<div>${esc(prod(l.id).name)}</div><div class="row"><span>${l.q} x ${fmt(prod(l.id).price)}</span><span>${fmt(prod(l.id).price * l.q)}</span></div>`).join('')}
       <hr><div class="row"><b>TOTAL</b><b>${money(sale.total)}</b></div><div class="row"><span>Paiement</span><span>${esc(payLabel(sale.pay))}</span></div>${sale.customer ? `<div class="row"><span>Client</span><span>${esc(sale.customer)}</span></div><div class="row"><b>Statut</b><b>À PAYER (CRÉDIT)</b></div>` : ''}
+      <hr><div style="display:flex;align-items:center;gap:10px"><div class="qrbox">${qrSvg(receiptUrl(sale), 3)}</div><span style="font-size:12px">Scannez pour vérifier ce reçu.</span></div>
     </div>
     <div class="dactions">
       <button type="button" class="btn green" data-receipt="${sale.no}">${icon('printer')} Imprimer le reçu</button>
@@ -530,6 +534,37 @@ function showReceipt(sale) {
     ${printerPicker()}
   </div></div>`;
   document.querySelector('.dialog [data-receipt]').focus();
+}
+
+// QR code de vérification : il contient l’adresse d’une page qui réaffiche le reçu.
+// Démo sans serveur : les données du reçu voyagent dans l’adresse elle-même.
+// (Dans la vraie appli, le QR porterait seulement le n° du reçu, vérifié en base.)
+const b64url = (str) => btoa(String.fromCharCode(...new TextEncoder().encode(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64url = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
+function receiptUrl(sale) {
+  const data = { n: sale.no, s: shopName(sale.shop), d: new Date().toLocaleDateString('fr-FR'), t: sale.time, c: sale.by,
+    l: sale.lines.map((l) => { const p = prod(l.id); return [p.name, l.q, p.price]; }), p: payLabel(sale.pay), ...(sale.customer ? { k: sale.customer } : {}) };
+  return location.href.split('#')[0].split('?')[0] + '#recu=' + b64url(JSON.stringify(data));
+}
+function makeQr(text) { const q = qrcode(0, 'L'); q.addData(text, 'Byte'); q.make(); return q; }
+const qrSvg = (text, cell) => makeQr(text).createSvgTag({ cellSize: cell, margin: cell * 2, scalable: true });
+// Page « Vérification du reçu », ouverte en scannant le QR code.
+function showVerification(raw) {
+  let r;
+  try { r = JSON.parse(unb64url(raw)); } catch (e) { r = null; }
+  const box = (inner) => `<main style="max-width:440px;margin:24px auto;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#10231b">${inner}</main>`;
+  if (!r || !r.n) { document.body.innerHTML = box('<h1 style="font-family:Georgia,serif">Reçu illisible</h1><p>Ce QR code ne correspond à aucun reçu.</p>'); return; }
+  const total = r.l.reduce((a, [, q, pr]) => a + q * pr, 0);
+  const row = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;gap:12px;${st}"><span>${a}</span><span style="text-align:right">${b}</span></div>`;
+  document.title = 'Vérification du reçu ' + r.n;
+  document.body.innerHTML = box(`<img src="demo-logo.jpg" alt="Massagui et Fils" style="display:block;width:180px;margin:0 auto 12px">
+    <p style="background:#e3f4ea;color:#0d5c36;border-radius:12px;padding:10px 14px;font-weight:600;margin:0 0 14px">✓ Reçu émis par Massagui et Fils — ${esc(r.s)}</p>
+    <div style="background:#fff;border:1px solid #dfe5e1;border-radius:16px;padding:16px;font:14px/1.5 ui-monospace,monospace">
+      ${row('Reçu', '<b>' + esc(r.n) + '</b>')}${row('Date', esc(r.d + ' ' + r.t))}${row('Caissier', esc(r.c))}<hr style="border:0;border-top:1px dashed #9aa">
+      ${r.l.map(([n, q, pr]) => `<div>${esc(n)}</div>${row(q + ' x ' + fmt(pr), fmt(q * pr))}`).join('')}<hr style="border:0;border-top:1px dashed #9aa">
+      ${row('<b>TOTAL</b>', '<b>' + money(total) + '</b>', 'font-size:16px')}${row('Paiement', esc(r.p))}${r.k ? row('Client', esc(r.k)) + row('<b>Statut</b>', '<b>À payer (crédit)</b>') : ''}
+    </div>
+    <p style="color:#5b6b63;font-size:13px">Démonstration : ce reçu d’exemple n’a pas de valeur. Dans la vraie application, cette page vérifiera le reçu dans la base de données.</p>`);
 }
 
 // Impression du reçu sur imprimante thermique 58 mm (zone imprimable ≈ 48 mm).
@@ -550,13 +585,18 @@ function receiptTicket(sale) {
     .r { display: flex; justify-content: space-between; gap: 6px; } .r span:last-child { text-align: right; white-space: nowrap; }
     .it { margin-top: 3px; word-break: break-word; }
     .tot { font-size: 13px; }
+    .logo { display: block; width: 48mm; height: auto; margin: 0 auto 1mm; image-rendering: pixelated; }
+    .qr { width: 30mm; margin: 2mm auto 1mm; } .qr svg { display: block; width: 100%; height: auto; }
   </style></head><body>
+    <img class="logo" src="${new URL('demo-logo-thermal.png', location.href).href}" alt="">
     <div class="t">MASSAGUI FILS SARL.U</div>
     <div class="c">${esc(shopName(sale.shop))}</div><hr>
     ${line('Reçu', sale.no)}${line('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`)}${line('Caissier', esc(sale.by))}<hr>
     ${items}<hr>
     <div class="tot">${line('TOTAL', money(sale.total), true)}</div>
     ${line('Paiement', esc(payLabel(sale.pay)))}${credit}<hr>
+    <div class="qr">${qrSvg(receiptUrl(sale), 4)}</div>
+    <div class="c" style="font-size:9px">Scannez pour vérifier ce reçu</div><hr>
     <div class="c">Merci de votre visite !</div>
     <div class="c" style="font-size:9px;margin-top:4px">Démonstration — reçu non valable</div>
   </body></html>`;
@@ -591,6 +631,30 @@ async function btConnect() {
 }
 // Texte sans accents : ces imprimantes n’ont pas les lettres accentuées françaises.
 const ascii = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’‘]/g, "'").replace(/[—–]/g, '-').replace(/\s/g, ' ').replace(/[^\x20-\x7e]/g, '?');
+// Logo tramé en noir et blanc, 384 x LOGO_H points (1 bit par point, 48 octets par ligne).
+const LOGO_RASTER = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACoEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwADgLAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH+AAQKAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAd/gAAKDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB8P4AAAAoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHoD/AAABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAehQfwAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB6EgH8AAAAaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPgVNA/8AAALAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA6KkkoP/AAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADoQS1FD/wAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPSkVUK//+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AIKqF///gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwqgn9f///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfCAUf//7///AAAAAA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AAf/////4AAP/////VVQAUkpEfAy7AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAngAAf/////4AAf/////QAgAiSER/AR+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXAAAf/////8AA/////8AvgBVJSj/QxrA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABXAAA//////+AB/////AP9ACSkoX/8R+qGAAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAuAAA///////AD////wC/XgFISFP/31VNrAHyAAAAAAAAAAAAAAAAAAAAAAAAAAABeAAB///////AH///+AP16gKrKoVf/e2BbAagAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AAB///////gP///wC/etApQpFkvd1rA1wcAAAAAAAAAAAAAAAAAAAAAAAAAAAAC8AAB///////wf//+AP/13Aqqkpi/De9Aeh0AAAAAAAAAAAAAAAAAAAAAAAAAAAAB8AAD///////4///4B/9eqCqVSTgPQxVAHx4AAAAAAAAAAAAAAAAAAAAAAAAAAAAF4AAD///////8///gK/+rfFVIpPguERq+HbQUAAAAAAAAAAAAAAAAAAAAAAAAAAAB4AAH///5//////8Av/71qLVVEfAPAgvbzzj/gAAAAAAAAAAAAAAAAAAAAAAAAAAF4AAH///5//////wC//9e2dVUq/gdAxV/5/u14AAAAAAAAAAAAAAAAAAAAAAAAAADwAAP///4//////AT//7rbqqlR1AKAQ6v//fvMAAAAAAAAAAAAAAAAAAAAAAAAAAHwAAP///wf////8BP//9VtVVVLtAuARKB+/f0qAAAAAAAAAAAAAAAAAAAAAAAAAADwAAP///wf////4E//f2+26qSmqgKAhrA//+gFAAAAAAAAAAAAAAAAAAAAAAAAAAHwAAf///wP////gT/+/7TbW1VVJAKAQoAv/4AAgAAAAAAAAAAAAAAAAAAAAAAAAAHwAAf///gH///+BL/4/1tqrVUAkqKAioAP/1AAAAAAAAAAAAAAAAAAAAAAAAAAAAHgAA////gH///8Ef/5/22vdVVIAlVSRAAD//4AAAAAAAAAAAAAAAAAAAAAAAAAAAPgAA////gD///wR//z/7bZqqrgCAiq4AAA//+AAAAAAAAAAAAAAAAAAAAAAAAAAAHgAA////AB///hH//j/qlu1VXwAUUVAAAAP/7AAAAAAAAAAAAAAAAAAAAAAAAAAAPgAB////AA//+CX/3j/2ZVbtf4AAClAAAAB//gAAAAAAAAAAAAAAAAAAAAAAAAAAHgAB///+AA//4Iv/nj/td7tVf8AAAIBSqqAYdwAAAAAAAAAAAAAAAAAAAAAAAAAAPgAD///+AAf/wl//nh/qctVV/+AAAAIIWBU/HQAAAAAAAAAAAAAAAAAAAAAAAAAAHgAD///+AAP/CT//nx/e9ru3/vgAAClAIJP/y4AAAAAAAAAAAAAAAAAAAAAAAAAAHgAH///+AAP8FP//nw/qddbX+7gAAA//3///4sAAAAAAAAAAAAAAAAAAAAAAAAAAHwAH///8AAH4U///h4fbdrqv3+4AAK//////8cAAAAAAAAAAAAAAAAAAAAAAAAAAHgAH///8AADxS///w4ftc22/ersAAAf/////+EAAAAAAAAAAAAAAAAAAAAAAAAAADwAP///8AADCr///4cO2dbbd7+2AAFf/3//5+EAAAAAAAAAAAAAAAAAAAAAAAAAADwAP///4AAAFX///8GPbdtt/+rbAAA/////53CAAAAAAAAAAAAAAAAAAAAAAAAAABwAf///4AAAVP///+HGtBbX7X9tgAEv/3//sXAAAAAAAAAAAAAAAAAAAAAAAAAAABwAf///4AAAq/////jH2Jt//6rVYAC/////4HgAAAAAAAAAAAAAAAAAAAAAAAAAAA4A////wAABV/////zNbdev6vttoAVf/3//4DgAAAAAAAAAAAAAAAAAAAAAAAAAAA4A////wAADV/////zPuc1//1a1WAK///yDoBgAAAAAAAAAAAAAAAAAAAAAAAAAAAYA////L/6m3/////2dY+u/++2qpAn/AHgD4BAAAAAAAAAAAAAAAAAAAAAAAAAAAAMB///4f//jf/////2/p/L//rbVVBf3APADwAgAAAAAAAAAAAAAAAAAAAAAAAAAAAEB///gwAFRv//////9z/v//1qqqoveAbAH8AAAAAAAAAAAAAAAAAAAAAAAAAAAAACD//+AwAA4f/////37X/n//9VVSQ/+AfAH8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//+B0AD8f/////J/z/3VX7aqpUf8A+AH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AAAAEAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8AH4A+AB/wH/AB8AB/wPgPnwA//n/+AP/8+PgAP+AAAAAAAAAAAAAAAAAAAAAAAD8AH4A+AH/8P/wD+AH/8PgPDwB//n//AP/8+PgAf/gAAAAAAAAAAAAAAAAAAAAAAD+AP4B/AP/8f/wD+AP/+PgPnwA//n/+AP/8+PgA//wAAAAAAAAAAAAAAAAAAAAAAD/Af4B/AP/4//gH/Af/8PgPjwB//n/+AP/4+PgB//gAAAAAAAAAAAAAAAAAAAAAAD/g/4D/gfgQ+BgH/AfgYPgfHwA8AAfAAPgA+PgB8DAAAAAAAAAAAAAAAAAAAAAAAD/g/4D/gfgA/AAH/g+AAPgPjwB8AAfAAPgA+PgB8AAAAAAAAAAAAAAAAAAAAAAAAD/x/4H3wP8A/wAPvg+AAPgPHwA+pAPgAPgA+PgB/AAAAAAAAAAAAAAAAAAAAAAAAD/7/4H3wP/wf/APng+AAPgPjwB//AfAAP2w+PgB/8AAAAAAAAAAAAAAAAAAAAAAAD7/74Pj4H/4f/wfHw8D/PgPnwA//AfAAP/w+PgA//gAAAAAAAAAAAAAAAAAAAAAAD5/z4Pj4D/8H/4fHx8D/PgPDwB//APgAP/w+PgAf/gAAAAAAAAAAAAAAAAAAAAAAD4/j4fr8Af+A/4+D4+D/PgfnwA//AfAAP/w+PgAH/wAAAAAAAAAAAAAAAAAAAAAAD4fD4f/8AB+AH4//4+BfPgPHwB8AAfAAPqg+PgAAfwAAAAAAAAAAAAAAAAAAAAAAD4fD4f/+MB+YD8//8+AfPgfDwA8AAPgAPgA+PgAgHwAAAAAAAAAAAAAAAAAAAAAAD4OD4//+PA+8D5//8fAfPwfHwB8AAfAAPgA+PgB4HwAAAAAAAAAAAAAAAAAAAAAAD4ED5+A/f38/v5//+fx/H7/HwA//gfAAPgA+P/5+fwAAAAAAAAAAAAAAAAAAAAAAD4AD58Aff/8//74A+P//H/+DwB//wPgAPgA+P/7//wAAAAAAAAAAAAAAAAAAAAAAD4AD58Afv/4f/z4A+H/+D/8HwA//gfAAPgA+P/5//gAAAAAAAAAAAAAAAAAAAAAAD4AD78APj/wP/n4A/D/4B/4HwB//wfAAPgA+P/4f/AAAAAAAAAAAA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AAAgAMAAAAAAIFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGABAAIBABAIAwgAAAAAAAEAgAIAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+AAAAAAAAAwwAAAAAAAAAAAAAAAAAAkREAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUAAAAAAAAAAAAAAAAAAFf//9QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABbUAAAAAAAAAAAAAAV///oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAr9VIAAAAAAAAKv///6AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC1Xaqqqqq3f/6//QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAApVUkqqta1VfqAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiqlVWtv7QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIqpSQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+const LOGO_H = 201;
+// Image raster ESC/POS (GS v 0), découpée en bandes de 24 lignes pour ne pas saturer la mémoire de l’imprimante.
+// stride = octets par ligne dans « bytes » ; widthBytes = octets réellement envoyés (on coupe le blanc à droite).
+function rasterCmd(bytes, stride, widthBytes, height) {
+  const out = [];
+  for (let y = 0; y < height; y += 24) {
+    const h = Math.min(24, height - y);
+    out.push(0x1d, 0x76, 0x30, 0, widthBytes & 255, widthBytes >> 8, h & 255, h >> 8);
+    for (let r = y; r < y + h; r++) for (let x = 0; x < widthBytes; x++) out.push(bytes[r * stride + x]);
+  }
+  return out;
+}
+function logoCmd() { const bin = atob(LOGO_RASTER); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return rasterCmd(bytes, 48, 40, LOGO_H); }
+// QR code dessiné point par point (fonctionne même si l’imprimante n’a pas de QR intégré), centré sur 384 points.
+function qrCmd(text) {
+  const q = makeQr(text), n = q.getModuleCount(), cell = Math.max(2, Math.min(4, Math.floor(220 / n))), size = n * cell, left = Math.floor((384 - size) / 2);
+  const bytes = new Uint8Array(48 * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (q.isDark(Math.floor(y / cell), Math.floor(x / cell))) { const X = left + x; bytes[y * 48 + (X >> 3)] |= 0x80 >> (X & 7); }
+  }
+  return rasterCmd(bytes, 48, Math.min(48, Math.ceil((left + size) / 8)), size);
+}
 function escposTicket(sale) {
   const W = 32, out = [];
   const raw = (...b) => out.push(...b);
@@ -598,6 +662,7 @@ function escposTicket(sale) {
   const pair = (a, b) => { a = ascii(a); b = ascii(b); const room = W - b.length - 1; text(a.length > room ? a.slice(0, room) + ' ' + b : a + ' '.repeat(W - a.length - b.length) + b); };
   const hr = () => text('-'.repeat(W));
   raw(0x1b, 0x40);                       // initialisation
+  raw(...logoCmd()); raw(10);            // logo
   raw(0x1b, 0x61, 1);                    // centré
   raw(0x1b, 0x45, 1, 0x1d, 0x21, 0x01); text('MASSAGUI FILS SARL.U'); raw(0x1b, 0x45, 0, 0x1d, 0x21, 0);
   text(shopName(sale.shop));
@@ -609,15 +674,26 @@ function escposTicket(sale) {
   pair('Paiement', payLabel(sale.pay));
   if (sale.customer) { pair('Client', sale.customer); raw(0x1b, 0x61, 1, 0x1b, 0x45, 1); text('A PAYER (CREDIT)'); raw(0x1b, 0x45, 0, 0x1b, 0x61, 0); }
   hr();
+  raw(...qrCmd(receiptUrl(sale)));       // QR code de vérification
+  raw(0x1b, 0x61, 1); text('Scannez pour verifier ce recu'); raw(0x1b, 0x61, 0); hr();
   raw(0x1b, 0x61, 1); text('Merci de votre visite !'); text('Demonstration - recu non valable'); raw(0x1b, 0x61, 0);
   raw(0x1b, 0x64, 4);                    // avance de 4 lignes (coupe à la main)
   return new Uint8Array(out);
 }
+// Envoi par paquets : on tente 180 octets, et on repasse à 20 si l’imprimante les refuse.
 async function btWrite(c, data) {
-  for (let i = 0; i < data.length; i += 20) {
-    const chunk = data.slice(i, i + 20);
-    if (c.properties.writeWithoutResponse && c.writeValueWithoutResponse) { await c.writeValueWithoutResponse(chunk); await new Promise((r) => setTimeout(r, 15)); }
-    else await c.writeValue(chunk);
+  const noResp = c.properties.writeWithoutResponse && c.writeValueWithoutResponse;
+  let size = bt.chunk || 180;
+  for (let i = 0; i < data.length;) {
+    const chunk = data.slice(i, i + size);
+    try {
+      if (noResp) await c.writeValueWithoutResponse(chunk); else await c.writeValue(chunk);
+    } catch (e) {
+      if (size > 20) { size = 20; bt.chunk = 20; continue; }
+      throw e;
+    }
+    i += chunk.length;
+    if (noResp) await new Promise((r) => setTimeout(r, size > 20 ? 30 : 12));
   }
 }
 async function printBluetooth(sale) {
@@ -627,6 +703,7 @@ async function printBluetooth(sale) {
   }
   try {
     const c = await btConnect();
+    state.flash = 'Impression en cours…'; render();
     await btWrite(c, escposTicket(sale));
     state.flash = 'Reçu envoyé à ' + bt.name + '.'; render();
   } catch (e) {
@@ -645,7 +722,8 @@ function printReceipt(no) {
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(frame);
   const doc = frame.contentWindow.document; doc.open(); doc.write(receiptTicket(sale)); doc.close();
-  setTimeout(() => { frame.contentWindow.focus(); frame.contentWindow.print(); }, 150);
+  const imgs = [...doc.images].map((im) => (im.complete ? null : new Promise((r) => { im.onload = im.onerror = r; }))).filter(Boolean);
+  Promise.race([Promise.all(imgs), new Promise((r) => setTimeout(r, 3000))]).then(() => { frame.contentWindow.focus(); frame.contentWindow.print(); });
 }
 
 function popular() {
@@ -1042,7 +1120,7 @@ document.addEventListener('keydown', (e) => {
   else if (state.cartOpen) { state.cartOpen = false; render(); }
 });
 // Hauteur du bandeau de démonstration et de la barre des boutiques (la caisse occupe le reste).
-function setNote() { document.documentElement.style.setProperty('--note', document.getElementById('note').offsetHeight + document.getElementById('shopbar').offsetHeight + 'px'); }
+function setNote() { if (!document.getElementById('note')) return; document.documentElement.style.setProperty('--note', document.getElementById('note').offsetHeight + document.getElementById('shopbar').offsetHeight + 'px'); }
 window.addEventListener('resize', setNote);
 
 // Journée de vente de 7h à 7h : avant 7h du matin, c'est encore la veille.
@@ -1092,8 +1170,9 @@ state.movements.reverse();
 const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
-render();
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v) && v !== state.view) go(v); });
+if (start.startsWith('recu=')) showVerification(start.slice(5));
+else render();
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('recu=')) { location.reload(); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
 </body>
 </html>
