@@ -879,7 +879,7 @@ async function printZcs(sale) {
   document.querySelector('.flash')?.remove(); document.body.appendChild(note);
   window.__androidPrintDone = (msg) => {
     note.remove();
-    if (msg === 'ok') { state.flash = 'Reçu imprimé.'; render(); }
+    if (msg === 'ok') { if (printSettings.drawer && window.AndroidPos.openDrawer) window.AndroidPos.openDrawer(); state.flash = 'Reçu imprimé.'; render(); }
     else alert('Impression impossible : ' + msg + '\n\nVérifiez qu’il y a du papier et que le couvercle de l’imprimante est bien fermé.');
   };
   window.AndroidPos.printPng(cv.toDataURL('image/png').split(',')[1], Math.max(1, Math.min(5, printSettings.copies)));
@@ -934,7 +934,7 @@ function settingsDialog() {
       </section>
       <section><h3>Caisse</h3>
         ${chk('autoPrint', 'Imprimer automatiquement après chaque vente')}
-        ${chk('drawer', 'Ouvrir le tiroir-caisse', 'Seulement si un tiroir est branché sur l’imprimante.')}
+        ${chk('drawer', 'Ouvrir le tiroir-caisse', 'Seulement si un tiroir est branché sur l’imprimante, ou sur la prise RJ12 de la caisse Z108.')}
       </section>
       <section class="preview"><h3>Aperçu du ticket</h3><div id="ticket-preview" class="tprev" aria-live="polite">Préparation…</div></section>
     </div>
@@ -1533,7 +1533,9 @@ async function openCustomerDisplay() {
 // Petit écran client des caisses ZCS (Z108) : piloté par le kit ZCS, sa taille n'est pas connue d'avance.
 // On essaie plusieurs formats ; celui qui s'affiche bien est mémorisé par l'application.
 const LCD_TESTS = [
-  ['Écran d’accueil ZCS', 'main', 0, 0, ''], ['Montant seul (fonction ZCS) : 160 000', 'amount', 0, 0, 'amount'], ['Texte « MASSAGUI 160000 »', 'text', 0, 0, ''],
+  // Le guide du Z108 parle d'un « LED Customer Display » (afficheur à chiffres) : le montant seul est le mode conseillé.
+  ['Montant seul : 160 000 (conseillé)', 'amount', 0, 0, 'amount'], ['Montant seul, si l’afficheur montre 1 600.00', 'amount100', 0, 0, 'amount100'],
+  ['Écran d’accueil ZCS', 'main', 0, 0, ''], ['Texte « MASSAGUI 160000 »', 'text', 0, 0, ''],
   ['Image 128 × 64', 'image', 128, 64], ['Image 128 × 32', 'image', 128, 32], ['Image 160 × 128', 'image', 160, 128], ['Image 240 × 128', 'image', 240, 128],
   ['Image 240 × 320', 'image', 240, 320], ['Image 320 × 240', 'image', 320, 240], ['Image 480 × 480', 'image', 480, 480],
 ].map(([label, action, w, h, use]) => ({ label, action, w, h, use: use === undefined ? `image:${w}x${h}` : use }));
@@ -1542,7 +1544,7 @@ function lcdDialog(results = {}) {
   const curLabel = (LCD_TESTS.find((t) => t.use && t.use === cur) || {}).label;
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="lcd-title"><div class="dialog settings">
     <div><h2 id="lcd-title" style="font-size:26px">Essais écran client</h2>
-    <p style="color:var(--muted-ink)">Le petit écran à l’arrière de la caisse est piloté par le kit ZCS, et sa taille n’est pas connue. Touchez « Essayer » et regardez le petit écran : quand l’affichage est net, entier et bien placé (on doit voir le cadre sur les 4 bords pour les images), touchez « Utiliser ». Ensuite, le total de chaque vente s’y affichera.</p>
+    <p style="color:var(--muted-ink)">D’après le guide du Z108, l’écran client est un afficheur LED : il montre le <b>montant à payer</b>, mis à jour à chaque article. Touchez « Essayer » et regardez l’afficheur côté client. Si 160 000 s’affiche bien, touchez « Utiliser ». S’il affiche 1 600.00, prenez la 2e ligne. Les essais « Image » ne servent que si votre écran client est un vrai petit écran.</p>
     <p class="status" style="margin:0"><b>Format utilisé :</b> ${cur ? esc(curLabel || cur) : 'aucun'}</p></div>
     <ul style="list-style:none;margin:0;padding:0;display:grid;gap:8px">${LCD_TESTS.map((t, i) => `<li style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--border);border-radius:12px;padding:8px 10px${t.use && t.use === cur ? ';background:var(--forest-soft)' : ''}">
       <span style="flex:1;min-width:160px;font-weight:600">${esc(t.label)}${results[i] ? `<small style="display:block;font-weight:500;color:var(--muted-ink)">Résultat : ${esc(results[i])}</small>` : ''}</span>

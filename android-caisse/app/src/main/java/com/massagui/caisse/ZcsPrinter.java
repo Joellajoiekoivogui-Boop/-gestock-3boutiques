@@ -43,6 +43,18 @@ final class ZcsPrinter {
         }
     }
 
+    /** Ouvre le tiroir-caisse branché sur la prise RJ12 de la caisse. */
+    static synchronized String openDrawer() {
+        try {
+            Printer p = get();
+            if (p == null) return "imprimante introuvable";
+            int r = p.openBox();
+            return r == SdkResult.SDK_OK ? "ok" : "code " + r;
+        } catch (Throwable t) {
+            return t.getClass().getSimpleName() + " : " + t.getMessage();
+        }
+    }
+
     static String status() {
         try {
             Printer p = get();

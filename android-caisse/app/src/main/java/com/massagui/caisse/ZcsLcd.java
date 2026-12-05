@@ -31,11 +31,15 @@ final class ZcsLcd {
 
     private ZcsLcd() { }
 
-    static String format(Context c) { return c.getSharedPreferences(PREFS, 0).getString("format", ""); }
+    // Le guide du Z108 indique un « LED Customer Display » (afficheur à chiffres) : par défaut, on y affiche le montant.
+    static String format(Context c) {
+        String f = c.getSharedPreferences(PREFS, 0).getString("format", "amount");
+        return "off".equals(f) ? "" : f;
+    }
 
     static void setFormat(Context c, String f) {
         SharedPreferences.Editor e = c.getSharedPreferences(PREFS, 0).edit();
-        if (f == null || f.isEmpty()) e.remove("format"); else e.putString("format", f);
+        e.putString("format", f == null || f.isEmpty() ? "off" : f);
         e.apply();
         lastShown = null;
     }
@@ -62,6 +66,7 @@ final class ZcsLcd {
             switch (action) {
                 case "main": return "code " + sys().showLcdMainScreen();
                 case "amount": return "code " + jni().sdkLCDAmount(160000);
+                case "amount100": return "code " + jni().sdkLCDAmount(16000000);
                 case "text": return "code " + sys().showStringOnLcd(0, 0, "MASSAGUI 160000", false);
                 case "image": return "code " + sys().showBitmapOnLcd(render(w, h, "2x Riz gras au poulet", "Total à payer", 160000, 3), false);
                 default: return "action inconnue";
@@ -88,8 +93,10 @@ final class ZcsLcd {
             String key = f + "|" + total + "|" + count + "|" + last;
             if (key.equals(lastShown)) return; // rien n'a changé
             lastShown = key;
-            if (f.equals("amount")) {
-                if (count == 0) sys().showLcdMainScreen(); else jni().sdkLCDAmount((int) total);
+            if (f.equals("amount") || f.equals("amount100")) {
+                // « amount100 » : afficheur qui compte en centimes (les 2 derniers chiffres après la virgule).
+                long v = f.equals("amount100") ? total * 100 : total;
+                if (count == 0) sys().showLcdMainScreen(); else jni().sdkLCDAmount((int) Math.min(v, Integer.MAX_VALUE));
             } else if (f.startsWith("image:")) {
                 String[] wh = f.substring(6).split("x");
                 int w = Integer.parseInt(wh[0]), h = Integer.parseInt(wh[1]);

@@ -186,6 +186,9 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void openDrawer() { printQueue.execute(ZcsPrinter::openDrawer); }
+
+        @JavascriptInterface
         public String diagnostic() { return MainActivity.this.diagnostic(); }
 
         @JavascriptInterface
