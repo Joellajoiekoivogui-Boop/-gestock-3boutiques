@@ -94,7 +94,11 @@ public class MainActivity extends Activity {
             // Certains écrans clients ne sont pas classés « présentation » : on prend tout autre écran.
             for (Display d : displays.getDisplays()) if (d.getDisplayId() != Display.DEFAULT_DISPLAY) { target = d; break; }
         }
-        if (target == null) return "aucun 2e écran Android. " + diagnostic();
+        if (target == null) {
+            // Petit écran client piloté par le kit ZCS : format choisi dans « Essais écran client ».
+            if (!ZcsLcd.format(this).isEmpty()) { final String cart = lastCart; printQueue.execute(() -> ZcsLcd.showCart(this, cart)); return "lcd"; }
+            return "lcd-setup";
+        }
         if (presentation != null && presentation.isShowing() && presentation.getDisplay().getDisplayId() == target.getDisplayId()) {
             presentation.push(lastCart);
             return "ok";
@@ -147,6 +151,7 @@ public class MainActivity extends Activity {
         public void updateCart(String json) {
             lastCart = json;
             ui.post(() -> { if (presentation != null && presentation.isShowing()) presentation.push(json); });
+            if (presentation == null) printQueue.execute(() -> ZcsLcd.showCart(MainActivity.this, json));
         }
 
         @JavascriptInterface
@@ -166,6 +171,23 @@ public class MainActivity extends Activity {
         }
 
         /** Diagnostic : écrans vus par Android et état de l'imprimante. */
+        /** Essais du petit écran client ZCS : action = main | amount | text | image (avec largeur x hauteur). */
+        @JavascriptInterface
+        public String lcdTest(String action, int w, int h) { return ZcsLcd.test(action, w, h); }
+
+        @JavascriptInterface
+        public String lcdFormat() { return ZcsLcd.format(MainActivity.this); }
+
+        @JavascriptInterface
+        public void setLcdFormat(String f) {
+            ZcsLcd.setFormat(MainActivity.this, f);
+            final String cart = lastCart;
+            printQueue.execute(() -> ZcsLcd.showCart(MainActivity.this, cart));
+        }
+
+        @JavascriptInterface
+        public String diagnostic() { return MainActivity.this.diagnostic(); }
+
         @JavascriptInterface
         public String info() {
             try {
