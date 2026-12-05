@@ -71,6 +71,9 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
     db.from('restaurant_settings').select('name, currency, timezone').eq('id', 1).maybeSingle(),
   ]);
   const sale = saleRes.data;
+  if (saleRes.error || itemsRes.error) {
+    console.error('[verification recu]', saleRes.error ?? itemsRes.error);
+  }
   if (saleRes.error || itemsRes.error) return <Invalid message="La vérification a échoué. Réessayez dans un instant." />;
   if (!sale) return <Invalid message="Ce QR code ne correspond à aucun reçu de Massagui et Fils." />;
 
