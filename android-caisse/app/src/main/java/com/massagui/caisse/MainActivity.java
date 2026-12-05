@@ -1,0 +1,181 @@
+package com.massagui.caisse;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.hardware.display.DisplayManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+import android.view.Display;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Caisse Massagui : ouvre le site de caisse en plein écran sur l'écran principal,
+ * affiche le panier sur l'écran client (2e écran de la caisse, via Android Presentation)
+ * et imprime les reçus sur l'imprimante intégrée (kit ZCS).
+ *
+ * Le site appelle cette application par l'objet JavaScript « AndroidPos ».
+ */
+public class MainActivity extends Activity {
+    static final String SITE = "https://gestock-3boutiques.vercel.app/demo.html";
+    static final String HOST = "gestock-3boutiques.vercel.app";
+
+    private WebView web;
+    private CustomerPresentation presentation;
+    private DisplayManager displays;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService printQueue = Executors.newSingleThreadExecutor();
+    private volatile String lastCart = null;
+
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) { showCustomer(); }
+        @Override public void onDisplayRemoved(int id) {
+            if (presentation != null && presentation.getDisplay().getDisplayId() == id) { presentation = null; }
+        }
+        @Override public void onDisplayChanged(int id) { }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        web = new WebView(this);
+        setupWebView(web);
+        web.addJavascriptInterface(new Bridge(), "AndroidPos");
+        web.setWebChromeClient(new WebChromeClient()); // alertes JavaScript (messages d'erreur du site)
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if (HOST.equals(u.getHost())) return false;
+                // Liens externes : ouverts dans le navigateur.
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                return true;
+            }
+        });
+        setContentView(web);
+        if (savedInstanceState == null) web.loadUrl(SITE + "#caisse"); else web.restoreState(savedInstanceState);
+
+        displays = (DisplayManager) getSystemService(DISPLAY_SERVICE);
+        displays.registerDisplayListener(displayListener, ui);
+        ui.post(this::showCustomer); // l'écran client s'allume dès l'ouverture de l'application
+    }
+
+    static void setupWebView(WebView w) {
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+    }
+
+    /** Affiche l'écran client sur le 2e écran. Renvoie « ok », ou la raison de l'échec. */
+    String showCustomer() {
+        Display[] list = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        if (list.length == 0) return "aucun 2e écran Android";
+        Display target = list[0];
+        if (presentation != null && presentation.isShowing() && presentation.getDisplay().getDisplayId() == target.getDisplayId()) {
+            presentation.push(lastCart);
+            return "ok";
+        }
+        if (presentation != null) { try { presentation.dismiss(); } catch (Exception ignored) { } }
+        presentation = new CustomerPresentation(this, target, SITE + "#client");
+        try {
+            presentation.show();
+        } catch (WindowManager.InvalidDisplayException e) {
+            presentation = null;
+            return "écran refusé par Android";
+        }
+        return "ok";
+    }
+
+    String lastCart() { return lastCart; }
+
+    /** Fonctions appelées par le site (JavaScript). */
+    class Bridge {
+        @JavascriptInterface
+        public String showCustomer() {
+            final String[] out = { "délai dépassé" };
+            final Object lock = new Object();
+            ui.post(() -> {
+                String r;
+                try { r = MainActivity.this.showCustomer(); } catch (Exception e) { r = String.valueOf(e.getMessage()); }
+                synchronized (lock) { out[0] = r; lock.notifyAll(); }
+            });
+            synchronized (lock) { try { lock.wait(3000); } catch (InterruptedException ignored) { } }
+            return out[0];
+        }
+
+        @JavascriptInterface
+        public void updateCart(String json) {
+            lastCart = json;
+            ui.post(() -> { if (presentation != null && presentation.isShowing()) presentation.push(json); });
+        }
+
+        @JavascriptInterface
+        public void printPng(String base64, int copies) {
+            printQueue.execute(() -> {
+                String result;
+                try {
+                    byte[] png = Base64.decode(base64, Base64.DEFAULT);
+                    Bitmap bmp = BitmapFactory.decodeByteArray(png, 0, png.length);
+                    result = bmp == null ? "image du ticket illisible" : ZcsPrinter.print(bmp, Math.max(1, Math.min(5, copies)));
+                } catch (Throwable t) {
+                    result = t.getClass().getSimpleName() + " : " + t.getMessage();
+                }
+                final String msg = result;
+                ui.post(() -> web.evaluateJavascript("window.__androidPrintDone && window.__androidPrintDone(" + JSONObject.quote(msg) + ")", null));
+            });
+        }
+
+        /** Diagnostic : écrans vus par Android et état de l'imprimante. */
+        @JavascriptInterface
+        public String info() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("app", "1.0");
+                JSONArray a = new JSONArray();
+                for (Display d : displays.getDisplays()) {
+                    android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+                    d.getRealMetrics(m);
+                    a.put(d.getDisplayId() + " " + d.getName() + " " + m.widthPixels + "x" + m.heightPixels);
+                }
+                o.put("displays", a);
+                o.put("presentationDisplays", displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).length);
+                o.put("printer", ZcsPrinter.status());
+                return o.toString();
+            } catch (Throwable t) {
+                return "{\"error\":" + JSONObject.quote(String.valueOf(t)) + "}";
+            }
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
+
+    @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+
+    @Override
+    protected void onDestroy() {
+        displays.unregisterDisplayListener(displayListener);
+        if (presentation != null) { try { presentation.dismiss(); } catch (Exception ignored) { } }
+        printQueue.shutdown();
+        super.onDestroy();
+    }
+}

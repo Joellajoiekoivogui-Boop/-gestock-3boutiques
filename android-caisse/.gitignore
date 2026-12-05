@@ -1,0 +1,8 @@
+# Fichiers générés et chemins locaux
+.gradle/
+build/
+app/build/
+local.properties
+# Kit ZCS (propriétaire) : récupéré par fetch-zcs-sdk.sh, pas versionné
+app/libs/*.jar
+app/src/main/jniLibs/

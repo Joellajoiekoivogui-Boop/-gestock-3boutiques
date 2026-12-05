@@ -684,8 +684,13 @@ function showVerification(raw) {
 // alors que les images s’impriment bien. Bonus : les accents s’impriment.)
 
 // Choix de l’imprimante, mémorisé sur cet appareil.
-const PRINTERS = [['bt', 'Bluetooth (617-R58P)'], ['browser', 'Imprimante du navigateur (USB / ordinateur)']];
-function getPrinter() { try { const v = localStorage.getItem('mg-demo-printer'); return v === 'browser' ? 'browser' : 'bt'; } catch (e) { return 'bt'; } }
+// Dans l'application Android « Caisse Massagui » (window.AndroidPos), l'imprimante intégrée de la caisse est proposée en premier.
+const PRINTERS = [...(window.AndroidPos ? [['zcs', 'Imprimante intégrée (caisse Z108)']] : []), ['bt', 'Bluetooth (617-R58P)'], ['browser', 'Imprimante du navigateur (USB / ordinateur)']];
+function getPrinter() {
+  let v = null; try { v = localStorage.getItem('mg-demo-printer'); } catch (e) { v = null; }
+  if (v === 'browser' || v === 'bt' || (v === 'zcs' && window.AndroidPos)) return v;
+  return window.AndroidPos ? 'zcs' : 'bt';
+}
 function setPrinter(v) { try { localStorage.setItem('mg-demo-printer', v); } catch (e) {} }
 
 // Réglages de l’imprimante thermique (mémorisés sur cet appareil).
@@ -895,9 +900,26 @@ async function printBrowser(sale) {
   await Promise.race([Promise.all(imgs), sleep(3000)]);
   frame.contentWindow.focus(); frame.contentWindow.print();
 }
+// Imprimante intégrée de la caisse (application Android + kit ZCS) : on lui envoie la même image du ticket.
+async function printZcs(sale) {
+  const cv = await ticketCanvas(sale);
+  const note = document.createElement('p');
+  note.className = 'flash'; note.setAttribute('role', 'status'); note.textContent = 'Impression en cours…';
+  document.querySelector('.flash')?.remove(); document.body.appendChild(note);
+  window.__androidPrintDone = (msg) => {
+    note.remove();
+    if (msg === 'ok') { state.flash = 'Reçu imprimé.'; render(); }
+    else alert('Impression impossible : ' + msg + '\n\nVérifiez qu’il y a du papier et que le couvercle de l’imprimante est bien fermé.');
+  };
+  window.AndroidPos.printPng(cv.toDataURL('image/png').split(',')[1], Math.max(1, Math.min(5, printSettings.copies)));
+}
+function printWith(sale) {
+  const k = getPrinter();
+  if (k === 'zcs') printZcs(sale); else if (k === 'bt') printBluetooth(sale); else printBrowser(sale);
+}
 function printReceipt(no) {
   const sale = state.sales.find((x) => x.no === no); if (!sale) return;
-  if (getPrinter() === 'bt') printBluetooth(sale); else printBrowser(sale);
+  printWith(sale);
 }
 
 // ───────── Fenêtre « Réglages de l’imprimante » (avec aperçu en direct) ─────────
@@ -951,7 +973,8 @@ function settingsDialog() {
 }
 function refreshSettingsStatus() {
   const el = document.getElementById('bt-status'); if (!el) return;
-  el.textContent = getPrinter() !== 'bt' ? 'Impression par la fenêtre d’impression du navigateur.'
+  el.textContent = getPrinter() === 'zcs' ? 'Imprimante intégrée de la caisse (application Caisse Massagui).'
+    : getPrinter() !== 'bt' ? 'Impression par la fenêtre d’impression du navigateur.'
     : !navigator.bluetooth ? 'Bluetooth indisponible dans ce navigateur (utilisez Chrome sur Android).'
     : bt.char ? `Connectée : ${bt.name}` : 'Aucune imprimante connectée.';
 }
@@ -980,7 +1003,7 @@ async function onSettingsClick(d) {
     refreshSettingsStatus(); return true;
   }
   if ('btForget' in d) { btForget(); refreshSettingsStatus(); return true; }
-  if ('testPrint' in d) { const s = sampleSale(); if (s) { if (getPrinter() === 'bt') printBluetooth(s); else printBrowser(s); } return true; }
+  if ('testPrint' in d) { const s = sampleSale(); if (s) printWith(s); return true; }
   if ('resetSettings' in d) { printSettings = { ...PRINT_DEFAULTS }; savePrintSettings(); settingsDialog(); return true; }
   return false;
 }
@@ -1479,6 +1502,7 @@ const clientUrl = () => location.href.split('#')[0] + '#client';
 function sendDisplay() {
   const m = displayPayload();
   if (display) display.postMessage(m);
+  if (window.AndroidPos) { try { window.AndroidPos.updateCart(JSON.stringify(m)); } catch (e) { /* application ancienne */ } }
   if (presConn && presConn.state === 'connected') { try { presConn.send(JSON.stringify(m)); } catch (e) { /* écran débranché */ } }
 }
 if (display && !location.hash.startsWith('#client')) display.onmessage = (e) => { if (e.data && e.data.type === 'hello') sendDisplay(); };
@@ -1505,6 +1529,11 @@ function openPresentation() {
     });
 }
 async function openCustomerDisplay() {
+  if (window.AndroidPos) {
+    const r = window.AndroidPos.showCustomer();
+    state.flash = r === 'ok' ? 'Écran client affiché.' : 'L’application n’a trouvé aucun écran client (' + r + ').';
+    sendDisplay(); render(); return;
+  }
   if (presConn && presConn.state === 'connected') { sendDisplay(); state.flash = 'L’écran client est déjà connecté.'; render(); return; }
   if (isAndroid) {
     if ('PresentationRequest' in window) openPresentation();
@@ -1555,6 +1584,8 @@ function showCustomerDisplay() {
   const onCart = (m) => { if (m && m.type === 'cart') { lastSeen = Date.now(); draw(m); } };
   draw({ lines: [], count: 0, total: 0, shop: '' });
   if (display) display.onmessage = (e) => onCart(e.data);
+  // Écran client ouvert par l'application Android : elle envoie le panier ici.
+  window.__fromCaisse = (str) => { try { onCart(JSON.parse(str)); } catch (e) { /* message illisible */ } };
   // Page ouverte par la Presentation API (écran client d'une caisse Android)
   const recv = navigator.presentation && navigator.presentation.receiver;
   if (recv) {

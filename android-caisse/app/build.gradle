@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.massagui.caisse'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.massagui.caisse'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        // Le kit ZCS n'existe qu'en ARM (caisses Android).
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signature de test : suffisante pour installer l'APK à la main sur la caisse.
+            signingConfig signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging { jniLibs { useLegacyPackaging true } }
+}
+
+dependencies {
+    // SmartPos (imprimante intégrée ZCS) + zxing, copiés par fetch-zcs-sdk.sh
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+}
