@@ -222,6 +222,8 @@ td .sub { display: none; color: var(--muted-ink); font-size: 13px; }
 @media (max-width: 767px) { .expenses form { grid-template-columns: 1fr; } .chooser .opts { grid-template-columns: 1fr; } }
 /* Rôle de démonstration, stocks, impression */
 .shopbar .sep { flex: 1; min-width: 12px; }
+.shopbar button.cdbtn { display: flex; align-items: center; gap: 6px; border: 1px solid #e3c88f; color: #e3c88f; position: sticky; left: 0; z-index: 1; background: var(--forest); box-shadow: -16px 0 0 var(--forest); }
+.shopbar button.cdbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .shopbar .fixed { flex: none; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .flash { position: fixed; z-index: 60; left: 50%; top: 84px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--ink); color: #fff; border-radius: 14px; padding: 12px 18px; font-weight: 600; box-shadow: var(--shadow); }
 td .sub2 { display: block; color: var(--muted-ink); font-size: 13px; }
@@ -1266,10 +1268,11 @@ function renderShopbar() {
   const opts = [{ id: 'all', name: 'Toutes les boutiques' }, ...SHOPS];
   const roles = `<span class="sep"></span><span class="lbl">Voir comme</span><span role="group" aria-label="Voir la démo comme" style="display:flex;gap:4px">${[['admin', 'Administrateur'], ['cashier', 'Caissier']]
     .map(([r, l]) => `<button type="button" data-role="${r}" aria-pressed="${state.role === r}">${l}</button>`).join('')}</span>`;
+  const cd = `<button type="button" class="cdbtn" data-display title="Afficher le panier sur l’écran du client">${icon('monitor')} Écran client</button>`;
   document.getElementById('shopbar').innerHTML = isAdminRole()
-    ? `<div class="in"><span class="lbl">${icon('store')} Boutique</span><span role="group" aria-label="Boutique affichée" style="display:flex;gap:4px">${opts
+    ? `<div class="in">${cd}<span class="lbl">${icon('store')} Boutique</span><span role="group" aria-label="Boutique affichée" style="display:flex;gap:4px">${opts
       .map((x) => `<button type="button" data-shop="${x.id}" aria-pressed="${state.shop === x.id}">${esc(x.name)}</button>`).join('')}</span>${roles}</div>`
-    : `<div class="in"><span class="lbl">${icon('store')} Boutique</span><span class="fixed">${esc(shopName(state.shop))}</span>${roles}</div>`;
+    : `<div class="in">${cd}<span class="lbl">${icon('store')} Boutique</span><span class="fixed">${esc(shopName(state.shop))}</span>${roles}</div>`;
   document.getElementById('who').innerHTML = `<b>${esc(USERS[state.role].name)}</b><small>${esc(USERS[state.role].label)} (démo)</small>`;  // Téléphone : la boutique choisie reste visible dans la barre (sans faire défiler la page).
   const bar = document.querySelector('#shopbar .in'), on = bar.querySelector('[aria-pressed="true"]');
   if (on && (on.offsetLeft + on.offsetWidth > bar.scrollLeft + bar.clientWidth || on.offsetLeft < bar.scrollLeft)) bar.scrollLeft = on.offsetLeft - 16;
