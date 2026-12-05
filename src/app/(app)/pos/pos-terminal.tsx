@@ -30,6 +30,7 @@ import { CART_COUNT_EVENT, CART_OPEN_EVENT } from '@/components/app/app-shell';
 import { DishIcon, ProductThumb, toneColor } from '@/components/app/product-thumb';
 import { AnimatedMoney } from '@/components/motion/animated-number';
 import { SuccessBurst } from '@/components/motion/success-burst';
+import { CustomerDisplayButton } from '@/components/pos/customer-display-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -39,6 +40,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { addToCart, cartTotals, removeFromCart, setQuantity, type CartLine } from '@/lib/cart';
 import type { CreateSaleResult } from '@/lib/database.types';
 import { formatAmount, formatMoney } from '@/lib/format';
+import { publishCart } from '@/lib/customer-display';
 import { cn } from '@/lib/utils';
 import { createSaleAction } from './actions';
 
@@ -123,6 +125,20 @@ export function PosTerminal({ products, categories, paymentMethods, currency, sh
       window.dispatchEvent(new CustomEvent(CART_COUNT_EVENT, { detail: 0 }));
     };
   }, []);
+
+  // Écran client : le panier est publié à chaque changement (2e écran ou afficheur de la Z108).
+  useEffect(() => {
+    publishCart({
+      type: 'cart',
+      lines: lines.map((l) => ({ id: l.productId, name: l.name, q: l.quantity, price: l.unitPrice })),
+      count: totals.itemCount,
+      subtotal: totals.subtotal,
+      discount: totals.discount,
+      total: totals.total,
+      currency,
+      thanks: !!success && lines.length === 0,
+    });
+  }, [lines, totals.itemCount, totals.subtotal, totals.discount, totals.total, currency, success]);
 
   // Toute modification du panier invalide la clé précédente.
   useEffect(() => {
@@ -323,6 +339,7 @@ export function PosTerminal({ products, categories, paymentMethods, currency, sh
                 </kbd>
               )}
             </div>
+            <CustomerDisplayButton className="no-print shrink-0" />
             <Button asChild variant="dark" size="lg" className="no-print hidden shrink-0 sm:inline-flex">
               <Link href="/pos/sales">
                 <Receipt aria-hidden /> Ventes du jour

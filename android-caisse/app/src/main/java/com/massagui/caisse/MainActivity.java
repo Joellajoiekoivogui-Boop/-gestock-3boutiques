@@ -33,7 +33,9 @@ import java.util.concurrent.Executors;
  * Le site appelle cette application par l'objet JavaScript « AndroidPos ».
  */
 public class MainActivity extends Activity {
-    static final String SITE = "https://gestock-3boutiques.vercel.app/demo.html";
+    static final String ORIGIN = "https://gestock-3boutiques.vercel.app";
+    /** Vraie caisse (connexion demandée la première fois). La démo reste à ORIGIN + "/demo.html". */
+    static final String SITE = ORIGIN + "/pos";
     static final String HOST = "gestock-3boutiques.vercel.app";
 
     private WebView web;
@@ -70,7 +72,7 @@ public class MainActivity extends Activity {
             }
         });
         setContentView(web);
-        if (savedInstanceState == null) web.loadUrl(SITE + "#caisse"); else web.restoreState(savedInstanceState);
+        if (savedInstanceState == null) web.loadUrl(SITE); else web.restoreState(savedInstanceState);
 
         displays = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         displays.registerDisplayListener(displayListener, ui);
@@ -104,7 +106,7 @@ public class MainActivity extends Activity {
             return "ok";
         }
         if (presentation != null) { try { presentation.dismiss(); } catch (Exception ignored) { } }
-        presentation = new CustomerPresentation(this, target, SITE + "#client");
+        presentation = new CustomerPresentation(this, target, ORIGIN + "/ecran-client");
         try {
             presentation.show();
         } catch (WindowManager.InvalidDisplayException e) {

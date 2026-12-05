@@ -1,6 +1,6 @@
 # Application Android « Caisse Massagui » (caisse ZCS Z108)
 
-Ouvre la démo de caisse en plein écran et ajoute ce que Chrome ne peut pas faire sur la caisse :
+Ouvre la vraie caisse (`/pos`, connexion demandée la première fois) en plein écran ; l’écran client charge `/ecran-client`. La démo reste à `/demo.html`. Elle ajoute ce que Chrome ne peut pas faire sur la caisse :
 
 - **Écran client** : le panier s'affiche sur le 2e écran de la caisse (Android `Presentation`), dès l'ouverture.
 - **Imprimante intégrée** : les reçus sortent sur l'imprimante 58 mm de la caisse (kit SmartPos de ZCS).

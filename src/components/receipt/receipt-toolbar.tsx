@@ -1,16 +1,20 @@
 'use client';
 
-import { ArrowLeft, Download, Loader2, Printer } from 'lucide-react';
+import { ArrowLeft, Download, Loader2, Printer, Settings2 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { PrinterSettingsDialog } from '@/components/receipt/printer-settings-dialog';
 import { downloadReceiptPdf } from '@/components/receipt/receipt-pdf';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { ReceiptFormat } from '@/lib/database.types';
 import { RECEIPT_FORMATS } from '@/lib/receipt';
 import type { ReceiptData } from '@/lib/sales';
+import { printErrorMessage, printTicket } from '@/lib/thermal/printers';
+import { loadSettings, type PrintSettings } from '@/lib/thermal/settings';
+import { ticketFromReceipt } from '@/lib/thermal/ticket';
 
 // Règle @page adaptée au format : un ticket thermique reçoit une page de la
 // hauteur exacte du reçu (pas de coupe au milieu, pas de papier gaspillé).
@@ -45,18 +49,48 @@ export function ReceiptToolbar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [downloading, setDownloading] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Réglages lus au premier besoin (localStorage n'existe pas côté serveur).
+  const [settings, setSettings] = useState<PrintSettings | null>(null);
   const printed = useRef(false);
+  const ticket = useMemo(() => (settings ? ticketFromReceipt(data) : null), [data, settings]);
 
-  const print = useCallback(() => {
-    applyPageRule(format);
-    window.print();
-  }, [format]);
+  const print = useCallback(
+    async (given?: PrintSettings) => {
+      const S = given ?? settings ?? loadSettings();
+      // Imprimante thermique choisie (Bluetooth, Z108, ticket image) : on envoie le ticket image.
+      if (S.printer !== 'page') {
+        setPrinting(true);
+        const id = toast.loading('Impression en cours…');
+        try {
+          await printTicket(ticketFromReceipt(data), S, (pct) => toast.loading(`Impression en cours… ${pct} %`, { id }));
+          toast.success('Reçu envoyé à l’imprimante.', { id });
+        } catch (e) {
+          const msg = printErrorMessage(e);
+          if (msg) toast.error(msg, { id, duration: 8000 });
+          else toast.dismiss(id);
+        } finally {
+          setPrinting(false);
+        }
+        return;
+      }
+      applyPageRule(format);
+      window.print();
+    },
+    [format, settings, data],
+  );
 
   useEffect(() => {
     if (autoPrint && !printed.current) {
       printed.current = true;
-      // Laisse le temps au reçu (et au logo) de s'afficher.
-      const timer = setTimeout(print, 600);
+      // Laisse le temps au reçu (et au logo) de s'afficher. Réglages lus ici
+      // (localStorage n'existe pas côté serveur).
+      const timer = setTimeout(() => {
+        const S = loadSettings();
+        setSettings(S);
+        void print(S);
+      }, 600);
       return () => clearTimeout(timer);
     }
   }, [autoPrint, print]);
@@ -102,10 +136,23 @@ export function ReceiptToolbar({
         <Button variant="outline" onClick={download} disabled={downloading}>
           {downloading ? <Loader2 className="animate-spin" /> : <Download />} PDF
         </Button>
-        <Button onClick={print}>
-          <Printer /> Imprimer
+        <Button
+          variant="outline"
+          onClick={() => {
+            setSettings((cur) => cur ?? loadSettings());
+            setSettingsOpen(true);
+          }}
+          aria-label="Réglages de l’imprimante"
+        >
+          <Settings2 /> <span className="hidden sm:inline">Imprimante</span>
+        </Button>
+        <Button onClick={() => void print()} disabled={printing}>
+          {printing ? <Loader2 className="animate-spin" /> : <Printer />} Imprimer
         </Button>
       </div>
+      {settings && ticket && (
+        <PrinterSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} onChange={setSettings} sample={ticket} />
+      )}
     </div>
   );
 }

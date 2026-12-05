@@ -9,7 +9,7 @@ import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
 
-/** Écran client : la page « #client » du site, affichée sur le 2e écran de la caisse. */
+/** Écran client : la page « /ecran-client » du site, affichée sur le 2e écran de la caisse. */
 class CustomerPresentation extends Presentation {
     private final String url;
     private final MainActivity owner;
@@ -33,7 +33,7 @@ class CustomerPresentation extends Presentation {
             public void onPageFinished(WebView view, String u) {
                 loaded = true;
                 // Pas de bouton « Plein écran » ici : l'écran client est déjà plein écran.
-                view.evaluateJavascript("(function(){var b=document.getElementById('cd-full');if(b)b.hidden=true;})()", null);
+                view.evaluateJavascript("(function(){var b=document.getElementById('cd-full');if(b)b.style.display='none';})()", null);
                 push(owner.lastCart());
             }
         });
