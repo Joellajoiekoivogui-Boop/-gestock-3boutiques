@@ -59,23 +59,31 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
   const db = createAdminClient();
   if (!db) return <Invalid message="La vérification des reçus n’est pas disponible pour le moment. Réessayez plus tard." />;
 
-  const [saleRes, itemsRes, settingsRes] = await Promise.all([
-    db
-      .from('sales')
-      .select(
-        'id, receipt_number, cashier_name, subtotal, discount_amount, total_amount, refunded_amount, payment_method_label, payment_status, sale_status, created_at, customer_name, paid_at, settled_payment_label, shop_id',
-      )
-      .eq('id', id)
-      .maybeSingle(),
-    db.from('sale_items').select('id, product_name, quantity, unit_price, line_total').eq('sale_id', id).order('product_name'),
+  const columns =
+    'id, receipt_number, cashier_name, subtotal, discount_amount, total_amount, refunded_amount, payment_method_label, payment_status, sale_status, created_at, customer_name, paid_at, settled_payment_label, shop_id';
+  // Ticket imprimé hors connexion : le QR porte la clé de la vente (son
+  // identifiant n'existait pas encore), retrouvée ici une fois la vente envoyée.
+  const [firstSale, settingsRes] = await Promise.all([
+    db.from('sales').select(columns).eq('id', id).maybeSingle(),
     db.from('restaurant_settings').select('name, currency, timezone').eq('id', 1).maybeSingle(),
   ]);
+  const saleRes =
+    !firstSale.error && !firstSale.data ? await db.from('sales').select(columns).eq('idempotency_key', id).maybeSingle() : firstSale;
+  const saleId = saleRes.data?.id ?? id;
+  const itemsRes = await db
+    .from('sale_items')
+    .select('id, product_name, quantity, unit_price, line_total')
+    .eq('sale_id', saleId)
+    .order('product_name');
   const sale = saleRes.data;
   if (saleRes.error || itemsRes.error) {
     console.error('[verification recu]', saleRes.error ?? itemsRes.error);
   }
   if (saleRes.error || itemsRes.error) return <Invalid message="La vérification a échoué. Réessayez dans un instant." />;
-  if (!sale) return <Invalid message="Ce QR code ne correspond à aucun reçu de Massagui et Fils." />;
+  if (!sale)
+    return (
+      <Invalid message="Ce reçu n’est pas (encore) enregistré. Si la vente a été faite sans internet, elle apparaîtra ici dès que la caisse aura retrouvé la connexion." />
+    );
 
   const shop = sale.shop_id ? (await db.from('shops').select('name').eq('id', sale.shop_id).maybeSingle()).data : null;
   const name = settingsRes.data?.name ?? 'MassaGui Fils SARL.U';

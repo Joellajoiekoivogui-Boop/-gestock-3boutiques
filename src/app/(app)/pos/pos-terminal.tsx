@@ -39,7 +39,12 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { addToCart, cartTotals, removeFromCart, setQuantity, type CartLine } from '@/lib/cart';
 import type { CreateSaleResult } from '@/lib/database.types';
-import { formatAmount, formatMoney } from '@/lib/format';
+import { formatAmount, formatDateTime, formatMoney } from '@/lib/format';
+import { enqueue, provisionalNumber } from '@/lib/offline/queue';
+import { printErrorMessage, printTicket } from '@/lib/thermal/printers';
+import { loadSettings } from '@/lib/thermal/settings';
+import { verifyUrlFor, type TicketData } from '@/lib/thermal/ticket';
+import type { SaleInput } from '@/lib/validation';
 import { publishCart } from '@/lib/customer-display';
 import { cn } from '@/lib/utils';
 import { createSaleAction } from './actions';
@@ -65,7 +70,13 @@ type Props = {
   showImages: boolean;
   canDiscount: boolean;
   customers: PosCustomer[];
+  userId: string;
+  isAdmin: boolean;
+  /** En-tête du ticket provisoire imprimé hors connexion. */
+  receipt: { name: string; tagline: string | null; footer: string | null; timezone: string; shopName: string | null; cashierName: string };
 };
+
+type OfflineSale = { key: string; number: string; total: number; ticket: TicketData };
 
 type PosCustomer = { id: string; name: string; phone: string | null };
 
@@ -88,7 +99,18 @@ function cashSuggestions(total: number) {
   return [...values].sort((a, b) => a - b).slice(0, 4);
 }
 
-export function PosTerminal({ products, categories, paymentMethods, currency, showImages, canDiscount, customers }: Props) {
+export function PosTerminal({
+  products,
+  categories,
+  paymentMethods,
+  currency,
+  showImages,
+  canDiscount,
+  customers,
+  userId,
+  isAdmin,
+  receipt,
+}: Props) {
   const router = useRouter();
   const [lines, setLines] = useState<CartLine[]>([]);
   const [category, setCategory] = useState<string>('all');
@@ -101,6 +123,8 @@ export function PosTerminal({ products, categories, paymentMethods, currency, sh
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [success, setSuccess] = useState<CreateSaleResult | null>(null);
+  const [offlineSale, setOfflineSale] = useState<OfflineSale | null>(null);
+  const [printing, setPrinting] = useState(false);
   const [pending, startTransition] = useTransition();
   // Clé d'idempotence : identique tant que le panier ne change pas, pour qu'un
   // nouvel essai après une coupure réseau ne crée jamais de seconde vente.
@@ -136,9 +160,9 @@ export function PosTerminal({ products, categories, paymentMethods, currency, sh
       discount: totals.discount,
       total: totals.total,
       currency,
-      thanks: !!success && lines.length === 0,
+      thanks: (!!success || !!offlineSale) && lines.length === 0,
     });
-  }, [lines, totals.itemCount, totals.subtotal, totals.discount, totals.total, currency, success]);
+  }, [lines, totals.itemCount, totals.subtotal, totals.discount, totals.total, currency, success, offlineSale]);
 
   // Toute modification du panier invalide la clé précédente.
   useEffect(() => {
@@ -223,18 +247,24 @@ export function PosTerminal({ products, categories, paymentMethods, currency, sh
       return;
     }
     const idempotencyKey = keyRef.current;
+    const input = {
+      items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
+      paymentMethod,
+      discount: totals.discount,
+      idempotencyKey,
+      note: undefined,
+      customerName: paymentMethod === 'credit' ? customerName.trim() : undefined,
+      customerPhone: paymentMethod === 'credit' ? customerPhone.trim() : undefined,
+      customerId: paymentMethod === 'credit' ? customerId : undefined,
+    };
+    // Pas d'internet : la vente est gardée sur l'appareil et partira toute seule.
+    if (!navigator.onLine) {
+      saveOffline(input);
+      return;
+    }
     startTransition(async () => {
       try {
-        const result = await createSaleAction({
-          items: lines.map((l) => ({ productId: l.productId, quantity: l.quantity })),
-          paymentMethod,
-          discount: totals.discount,
-          idempotencyKey,
-          note: undefined,
-          customerName: paymentMethod === 'credit' ? customerName.trim() : undefined,
-          customerPhone: paymentMethod === 'credit' ? customerPhone.trim() : undefined,
-          customerId: paymentMethod === 'credit' ? customerId : undefined,
-        });
+        const result = await createSaleAction(input);
         if (!result.ok) {
           toast.error(result.error);
           return;
@@ -244,11 +274,66 @@ export function PosTerminal({ products, categories, paymentMethods, currency, sh
         resetSale();
         router.refresh();
       } catch {
-        toast.error('Connexion perdue : la vente n’a peut-être pas été enregistrée. Réessayez, aucun doublon ne sera créé.', {
-          duration: 8000,
-        });
+        // Connexion perdue pendant l'envoi : même clé, donc aucun doublon possible
+        // si la vente était malgré tout arrivée.
+        saveOffline(input);
       }
     });
+  }
+
+  function saveOffline(input: SaleInput) {
+    const key = input.idempotencyKey;
+    const number = provisionalNumber(key);
+    const credit = input.paymentMethod === 'credit';
+    const now = new Date().toISOString();
+    const customer = credit ? (customers.find((c) => c.id === input.customerId)?.name ?? input.customerName ?? null) : null;
+    const ticket: TicketData = {
+      name: receipt.name,
+      tagline: receipt.tagline,
+      receiptNumber: number,
+      date: formatDateTime(now, receipt.timezone),
+      shopName: receipt.shopName,
+      cashierName: receipt.cashierName,
+      lines: lines.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.unitPrice * l.quantity })),
+      subtotal: totals.subtotal,
+      discount: totals.discount,
+      total: totals.total,
+      refunded: 0,
+      paymentLabel: paymentMethods.find((m) => m.code === input.paymentMethod)?.label ?? input.paymentMethod,
+      customerName: customer || null,
+      status: credit ? 'À PAYER (CRÉDIT)' : 'Payé (hors connexion)',
+      footer: receipt.footer,
+      currency,
+      verifyUrl: verifyUrlFor(key),
+    };
+    enqueue({
+      key,
+      userId,
+      createdAt: now,
+      kind: 'sale',
+      payload: input,
+      info: { total: totals.total, count: totals.itemCount, number },
+    });
+    setCartOpen(false);
+    setOfflineSale({ key, number, total: totals.total, ticket });
+    resetSale();
+  }
+
+  async function printOffline() {
+    if (!offlineSale) return;
+    const saved = loadSettings();
+    // Sans internet, pas de page de reçu : on imprime toujours le ticket image.
+    const S = saved.printer === 'page' ? { ...saved, printer: 'image' as const } : saved;
+    setPrinting(true);
+    try {
+      await printTicket(offlineSale.ticket, S);
+      toast.success('Ticket envoyé à l’imprimante.');
+    } catch (e) {
+      const msg = printErrorMessage(e);
+      if (msg) toast.error(msg, { duration: 8000 });
+    } finally {
+      setPrinting(false);
+    }
   }
 
   const ticket = (
@@ -340,11 +425,13 @@ export function PosTerminal({ products, categories, paymentMethods, currency, sh
               )}
             </div>
             <CustomerDisplayButton className="no-print shrink-0" />
-            <Button asChild variant="dark" size="lg" className="no-print hidden shrink-0 sm:inline-flex">
-              <Link href="/pos/sales">
-                <Receipt aria-hidden /> Ventes du jour
-              </Link>
-            </Button>
+            {isAdmin && (
+              <Button asChild variant="dark" size="lg" className="no-print hidden shrink-0 sm:inline-flex">
+                <Link href="/pos/sales">
+                  <Receipt aria-hidden /> Ventes du jour
+                </Link>
+              </Button>
+            )}
           </div>
 
           <div role="group" aria-label="Catégories" className="-mx-4 flex shrink-0 gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:gap-5 sm:px-6">
@@ -502,6 +589,27 @@ export function PosTerminal({ products, categories, paymentMethods, currency, sh
               </Link>
             </Button>
             <Button variant="outline" size="lg" onClick={() => setSuccess(null)}>
+              <Plus aria-hidden /> Nouvelle vente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!offlineSale} onOpenChange={(open) => !open && setOfflineSale(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-center font-serif text-2xl">Vente gardée sur l’appareil</DialogTitle>
+            <DialogDescription className="text-center">
+              Pas de connexion : la vente {offlineSale?.number} sera envoyée automatiquement dès le retour d’internet. Ne videz pas les
+              données du navigateur.
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-center text-5xl font-bold tracking-tight">{offlineSale ? money(offlineSale.total) : ''}</p>
+          <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2">
+            <Button size="xl" className="col-span-2" autoFocus onClick={printOffline} disabled={printing}>
+              {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Imprimer le ticket
+            </Button>
+            <Button variant="outline" size="lg" className="col-span-2" onClick={() => setOfflineSale(null)}>
               <Plus aria-hidden /> Nouvelle vente
             </Button>
           </DialogFooter>

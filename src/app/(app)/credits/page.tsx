@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/app/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { getSettings, requireUser } from '@/lib/auth';
+import { getSettings, requireAdmin } from '@/lib/auth';
 import { formatDate, formatMoney } from '@/lib/format';
 import { can } from '@/lib/permissions';
 import { createClient } from '@/lib/supabase/server';
@@ -27,7 +27,8 @@ function normalize(text: string) {
 // Un dossier par client : ce qu'il doit, combien de ventes à crédit, la
 // dernière. Un caissier voit les montants de ses propres ventes uniquement.
 export default async function CreditsPage({ searchParams }: PageProps<'/credits'>) {
-  const session = await requireUser();
+  // Caissier : son espace se limite à la caisse, aux dépenses et aux achats.
+  const session = await requireAdmin();
   const params = await searchParams;
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, 60) : '';
   const settings = await getSettings();

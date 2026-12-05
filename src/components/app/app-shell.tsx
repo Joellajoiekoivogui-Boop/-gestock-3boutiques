@@ -60,7 +60,12 @@ function Brand({ brand, compact = false }: { brand: ShellProps['brand']; compact
 
 function SignOut({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
-    <form action={signOutAction} className={className}>
+    <form
+      action={signOutAction}
+      className={className}
+      // La caisse gardée pour le hors-connexion ne doit pas rester pour l'utilisateur suivant.
+      onSubmit={() => navigator.serviceWorker?.controller?.postMessage({ type: 'forget' })}
+    >
       <Button type="submit" variant="ghost" className={cn('w-full justify-start', compact && 'px-3')} aria-label={compact ? 'Se déconnecter' : undefined}>
         <LogOut aria-hidden />
         <span className={compact ? 'sr-only xl:not-sr-only' : undefined}>Se déconnecter</span>

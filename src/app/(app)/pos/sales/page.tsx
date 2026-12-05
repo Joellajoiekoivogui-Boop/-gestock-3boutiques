@@ -10,7 +10,7 @@ import { DayPicker, parseDay } from '@/components/app/day-picker';
 import { SalesTable } from '@/components/sales/sales-table';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { getSettings, requireUser } from '@/lib/auth';
+import { getSettings, requireAdmin } from '@/lib/auth';
 import { dayRangeUtc, todayIn } from '@/lib/dates';
 import { getDayCredit } from '@/lib/credit-day';
 import { getDayExpenses } from '@/lib/expenses';
@@ -26,7 +26,8 @@ export const metadata: Metadata = { title: 'Mes ventes' };
 const PAGE_SIZE = 25;
 
 export default async function MySalesPage({ searchParams }: PageProps<'/pos/sales'>) {
-  const session = await requireUser();
+  // Caissier : son espace se limite à la caisse, aux dépenses et aux achats.
+  const session = await requireAdmin();
   const params = await searchParams;
   const filters = parseSalesFilters(params);
   const page = parsePage(params.page);

@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { ReceiptToolbar } from '@/components/receipt/receipt-toolbar';
 import { ReceiptView } from '@/components/receipt/receipt-view';
 import { requireUser } from '@/lib/auth';
-import { can } from '@/lib/permissions';
+import { can, isAdmin } from '@/lib/permissions';
 import { isReceiptFormat } from '@/lib/receipt';
 import { getSaleDetails } from '@/lib/sales';
 
@@ -18,7 +18,8 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<'/
   if (!data) notFound();
 
   const format = isReceiptFormat(query.format) ? query.format : data.settings.receipt_format;
-  const backHref = can(session.profile, 'view_all_sales') ? `/admin/sales/${id}` : `/pos/sales/${id}`;
+  // Caissier : retour à la caisse (son espace ne contient pas l'historique).
+  const backHref = !isAdmin(session.profile) ? '/pos' : can(session.profile, 'view_all_sales') ? `/admin/sales/${id}` : `/pos/sales/${id}`;
 
   return (
     <div className="mx-auto max-w-3xl">

@@ -1,4 +1,5 @@
 import { AppShell } from '@/components/app/app-shell';
+import { OfflineSync } from '@/components/app/offline-sync';
 import { getSettings, requireUser } from '@/lib/auth';
 import { getShopScope } from '@/lib/shop';
 
@@ -16,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }}
     >
       {children}
+      <OfflineSync userId={session.userId} currency={settings?.currency ?? 'GNF'} />
     </AppShell>
   );
 }

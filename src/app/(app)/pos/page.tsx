@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { requireUser, getSettings } from '@/lib/auth';
-import { can } from '@/lib/permissions';
+import { can, isAdmin } from '@/lib/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { toneForIndex } from '@/components/app/product-thumb';
 import { ShopChooser } from '@/components/app/shop-chooser';
@@ -67,6 +67,16 @@ export default async function PosPage() {
       showImages={settings?.pos_show_images ?? true}
       canDiscount={can(session.profile, 'apply_discount')}
       customers={customers.error ? [] : (customers.data ?? [])}
+      userId={session.userId}
+      isAdmin={isAdmin(session.profile)}
+      receipt={{
+        name: settings?.name ?? 'MassaGui Fils SARL.U',
+        tagline: settings?.tagline ?? null,
+        footer: settings?.receipt_footer ?? null,
+        timezone: settings?.timezone ?? 'Africa/Conakry',
+        shopName: scope.current?.name ?? null,
+        cashierName: session.profile.full_name || session.profile.email || 'Caissier',
+      }}
     />
   );
 }

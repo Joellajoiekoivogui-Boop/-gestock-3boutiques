@@ -7,6 +7,8 @@ import {
   type LucideIcon,
   Receipt,
   ScrollText,
+  ShoppingBasket,
+  ListChecks,
   Settings,
   ShoppingCart,
   Users,
@@ -26,6 +28,21 @@ export function navFor(profile: ProfileLike): NavSection[] {
   const admin = isAdmin(profile);
   const sections: NavSection[] = [];
 
+  // Caissier : seulement son espace (la caisse, ses dépenses, les achats à
+  // effectuer de sa boutique).
+  if (!admin) {
+    return [
+      {
+        title: 'Vente',
+        items: [
+          { href: '/pos', label: 'Caisse', icon: ShoppingCart },
+          { href: '/pos/depenses', label: 'Dépenses', icon: ShoppingBasket },
+          { href: '/pos/achats', label: 'Achats à effectuer', icon: ListChecks },
+        ],
+      },
+    ];
+  }
+
   const vente: NavItem[] = [{ href: '/pos', label: 'Caisse', icon: ShoppingCart }];
   if (can(profile, 'view_all_sales')) {
     vente.push({ href: '/admin/sales', label: 'Historique des ventes', icon: Receipt });
@@ -33,6 +50,7 @@ export function navFor(profile: ProfileLike): NavSection[] {
     vente.push({ href: '/pos/sales', label: 'Mes ventes', icon: Receipt });
   }
   vente.push({ href: '/credits', label: 'Crédits', icon: NotebookPen });
+  vente.push({ href: '/pos/achats', label: 'Achats à effectuer', icon: ListChecks });
 
   if (admin) {
     sections.push({ title: 'Pilotage', items: [{ href: '/admin/dashboard', label: 'Tableau de bord', icon: LayoutDashboard }] });
@@ -62,17 +80,20 @@ export function navFor(profile: ProfileLike): NavSection[] {
 
 // Barre du haut : les onglets du travail quotidien, le reste sous « Gestion ».
 const PRIMARY_HREFS = ['/pos', '/pos/sales', '/admin/sales', '/credits', '/admin/dashboard'];
+const CASHIER_PRIMARY = ['/pos', '/pos/depenses', '/pos/achats'];
 const SHORT_LABELS: Record<string, string> = {
   '/pos/sales': 'Mes ventes',
   '/admin/sales': 'Ventes',
+  '/pos/achats': 'Achats',
 };
 
 export function navLayout(profile: ProfileLike): { primary: NavItem[]; manage: NavItem[] } {
   const items = navFor(profile).flatMap((section) => section.items);
-  const primary = PRIMARY_HREFS.flatMap((href) => {
+  const hrefs = isAdmin(profile) ? PRIMARY_HREFS : CASHIER_PRIMARY;
+  const primary = hrefs.flatMap((href) => {
     const item = items.find((i) => i.href === href);
     return item ? [{ ...item, label: SHORT_LABELS[href] ?? item.label }] : [];
   });
-  const manage = items.filter((i) => !PRIMARY_HREFS.includes(i.href));
+  const manage = items.filter((i) => !hrefs.includes(i.href));
   return { primary, manage };
 }

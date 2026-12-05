@@ -6,7 +6,7 @@ import { DayLine } from '@/components/app/day-line';
 import { EmptyState } from '@/components/app/empty-state';
 import { PageHeader } from '@/components/app/page-header';
 import { Button } from '@/components/ui/button';
-import { getSettings, requireUser } from '@/lib/auth';
+import { getSettings, requireAdmin } from '@/lib/auth';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { isAdmin } from '@/lib/permissions';
 import { shopNames } from '@/lib/shop';
@@ -20,7 +20,8 @@ export const metadata: Metadata = { title: 'Dossier client' };
 // Dossier d'un client : ce qu'il doit, puis chacune de ses ventes à crédit
 // (à payer, avec « Encaisser », ou réglée, avec la date et le mode).
 export default async function CustomerPage({ params }: PageProps<'/credits/[id]'>) {
-  const session = await requireUser();
+  // Caissier : son espace se limite à la caisse, aux dépenses et aux achats.
+  const session = await requireAdmin();
   const { id } = await params;
   if (!idSchema.safeParse(id).success) notFound();
   const settings = await getSettings();

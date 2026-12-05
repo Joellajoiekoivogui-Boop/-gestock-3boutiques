@@ -135,6 +135,23 @@ export type CustomerRow = {
   updated_at: string;
 };
 
+export type PurchaseRequestStatus = 'pending' | 'bought' | 'cancelled';
+
+export type PurchaseRequestRow = {
+  id: string;
+  client_key: string;
+  shop_id: string;
+  label: string;
+  quantity: string | null;
+  note: string | null;
+  status: PurchaseRequestStatus;
+  created_by: string;
+  created_by_name: string;
+  created_at: string;
+  done_at: string | null;
+  done_by_name: string | null;
+};
+
 export type ExpenseRow = {
   id: string;
   shop_id: string;
@@ -251,6 +268,7 @@ export type Database = {
       >;
       sales: Table<SaleRow, never, never>;
       expenses: Table<ExpenseRow, never, never>;
+      purchase_requests: Table<PurchaseRequestRow, never, never>;
       product_costs: Table<{ product_id: string; cost_price: number; updated_by: string | null; updated_at: string }, never, never>;
       customers: Table<CustomerRow, never, Partial<Pick<CustomerRow, 'name' | 'phone' | 'note' | 'is_active'>>>;
       sale_items: Table<
@@ -330,6 +348,12 @@ export type Database = {
         Returns: string;
       };
       current_business_day: { Args: Record<string, never>; Returns: string };
+      add_expense_once: { Args: { p_client_key: string; p_label: string; p_amount: number }; Returns: string };
+      add_purchase_request: {
+        Args: { p_client_key: string; p_label: string; p_quantity?: string | null; p_note?: string | null; p_shop_id?: string | null };
+        Returns: string;
+      };
+      set_purchase_request_status: { Args: { p_id: string; p_status: string }; Returns: undefined };
       set_product_cost: { Args: { p_product_id: string; p_cost: number | null }; Returns: undefined };
       settle_credit: { Args: { p_sale_id: string; p_payment_method: string }; Returns: Json };
       cancel_sale: { Args: { p_sale_id: string; p_reason: string }; Returns: undefined };
