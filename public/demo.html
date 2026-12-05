@@ -272,6 +272,39 @@ body.cdisp { margin: 0; min-height: 100vh; display: flex; flex-direction: column
 .cd-total span { font-size: clamp(20px, 2.8vw, 32px); font-weight: 700; }
 .cd-total b { font-size: clamp(40px, 7vw, 88px); font-variant-numeric: tabular-nums; line-height: 1; }
 .cd-total b small { font-size: .4em; }
+@media (max-width: 640px), (max-height: 520px) {
+  .cd-top { gap: 8px; padding: 6px 10px; }
+  .cd-top img { height: 34px; }
+  .cd-top #cd-shop { font-size: 14px; }
+  .cd-top #cd-clock { font-size: 16px; }
+  .cd-top button { padding: 4px 10px; font-size: 12px; }
+  #cd-main { padding: 10px 12px; gap: 10px; }
+  .cd-idle img { width: min(260px, 60vw); padding: 8px; border-radius: 16px; }
+  .cd-idle h1 { font-size: 32px; margin: 12px 0 4px; }
+  .cd-idle p { font-size: 16px; }
+  .cd-list h2 { font-size: 20px; margin-bottom: 6px; }
+  .cd-list li { font-size: 18px; padding: 8px 6px; gap: 8px; }
+  .cd-total { padding: 10px 14px; border-radius: 14px; flex-wrap: wrap; }
+  .cd-total span { font-size: 16px; }
+  .cd-total b { font-size: clamp(32px, 11vw, 56px); }
+}
+/* Très petit écran (≈ 2,6 pouces) : seulement le dernier article et le total */
+@media (max-width: 400px), (max-height: 340px) {
+  .cd-top #cd-shop, .cd-top button { display: none; }
+  .cd-top img { height: 26px; }
+  .cd-idle img { width: min(150px, 45vw); }
+  .cd-idle h1 { font-size: 24px; margin-top: 6px; }
+  .cd-idle p { font-size: 13px; }
+  .cd-list h2 { font-size: 15px; }
+  .cd-list ul { overflow: hidden; }
+  .cd-list li { font-size: 15px; }
+  .cd-list ul li:not(:last-child) { display: none; }
+  .cd-list ul:has(li.new) li { display: none; }
+  .cd-list ul:has(li.new) li.new { display: grid; }
+  .cd-list li .n small { display: none; }
+  .cd-total span { font-size: 13px; }
+  .cd-total b { font-size: clamp(26px, 12vw, 44px); }
+}
 .qrbox { width: 96px; flex: none; background: #fff; } .qrbox svg { display: block; width: 100%; height: auto; }
 .btn.rprint { min-height: 44px; width: 44px; padding: 0; } .btn.rprint svg { width: 20px; height: 20px; }
 td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
@@ -1434,12 +1467,50 @@ function displayPayload() {
     count: cartCount(), total: cartTotal(),
   };
 }
-function sendDisplay() { if (display) display.postMessage(displayPayload()); }
+// Caisse Android à 2 écrans (ex. ZCS Z108) : on essaie la « Presentation API » de Chrome,
+// qui peut afficher une page sur un 2e écran. Si Chrome ne voit pas l'écran client, un message
+// l'indique (il faudra alors une petite application Android).
+let presConn = null;
+const isAndroid = /Android/i.test(navigator.userAgent);
+const clientUrl = () => location.href.split('#')[0] + '#client';
+function sendDisplay() {
+  const m = displayPayload();
+  if (display) display.postMessage(m);
+  if (presConn && presConn.state === 'connected') { try { presConn.send(JSON.stringify(m)); } catch (e) { /* écran débranché */ } }
+}
 if (display && !location.hash.startsWith('#client')) display.onmessage = (e) => { if (e.data && e.data.type === 'hello') sendDisplay(); };
+function watchConn(c) {
+  presConn = c;
+  c.onmessage = (e) => { if (String(e.data).includes('"hello"')) sendDisplay(); };
+  c.onconnect = () => sendDisplay();
+  c.onclose = c.onterminate = () => { if (presConn === c) presConn = null; };
+  if (c.state === 'connected') sendDisplay();
+  try { localStorage.setItem('mg-demo-pres', c.id); } catch (e) { /* stockage indisponible */ }
+}
+// Après un rechargement de la caisse, on tente de retrouver l'écran client déjà ouvert.
+if ('PresentationRequest' in window && !location.hash.startsWith('#client')) {
+  let id = null; try { id = localStorage.getItem('mg-demo-pres'); } catch (e) { id = null; }
+  if (id) new PresentationRequest([clientUrl()]).reconnect(id).then(watchConn).catch(() => {});
+}
+function openPresentation() {
+  // Doit être appelé directement par le toucher du bouton (règle de Chrome).
+  new PresentationRequest([clientUrl()]).start()
+    .then((c) => { watchConn(c); state.flash = 'Écran client connecté.'; render(); })
+    .catch((e) => {
+      const why = { NotFoundError: 'Chrome n’a trouvé aucun écran client sur cet appareil.', NotAllowedError: 'Le choix de l’écran a été annulé ou refusé.', NotSupportedError: 'Chrome ne sait pas afficher sur cet écran.' }[e.name] || e.message;
+      alert(`Essai écran client : l’affichage n’a pas pu s’ouvrir.\n\n${why}\n(code : ${e.name})\n\nNotez ce message : il permet de choisir la suite (petite application Android).`);
+    });
+}
 async function openCustomerDisplay() {
+  if (presConn && presConn.state === 'connected') { sendDisplay(); state.flash = 'L’écran client est déjà connecté.'; render(); return; }
+  if (isAndroid) {
+    if ('PresentationRequest' in window) openPresentation();
+    else alert('Ce navigateur ne peut pas utiliser l’écran client. Ouvrez la démo dans Google Chrome.');
+    return;
+  }
   if (!display) { alert('Ce navigateur ne permet pas le double écran. Utilisez Chrome ou Edge.'); return; }
   if (displayWin && !displayWin.closed) { displayWin.focus(); state.flash = 'L’écran client est déjà ouvert.'; render(); return; }
-  displayWin = window.open(location.href.split('#')[0] + '#client', 'mg-ecran-client', 'popup,width=1024,height=640');
+  displayWin = window.open(clientUrl(), 'mg-ecran-client', 'popup,width=1024,height=640');
   if (!displayWin) { alert('La fenêtre de l’écran client a été bloquée. Autorisez les fenêtres pop-up pour ce site, puis réessayez.'); return; }
   // Chrome / Edge sur ordinateur : on essaie de placer la fenêtre sur le 2e écran (l'autorisation
   // « Gestion des fenêtres » est demandée). Sinon, faites glisser la fenêtre sur le 2e écran.
@@ -1460,7 +1531,9 @@ function showCustomerDisplay() {
       <button type="button" id="cd-full">Plein écran</button></header>
     <main id="cd-main" aria-live="polite"></main>`;
   let last = { lines: [] }, lastSeen = 0;
-  const tick = () => { const d = new Date(); document.getElementById('cd-clock').textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); if (Date.now() - lastSeen > 4000) display.postMessage({ type: 'hello' }); };
+  const conns = [];
+  const hello = () => { if (display) display.postMessage({ type: 'hello' }); conns.forEach((c) => { try { if (c.state === 'connected') c.send('{"type":"hello"}'); } catch (e) { /* fermé */ } }); };
+  const tick = () => { const d = new Date(); document.getElementById('cd-clock').textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); if (Date.now() - lastSeen > 4000) hello(); };
   const draw = (m) => {
     const prev = new Map(last.lines.map((l) => [l.id, l.q]));
     const changed = m.lines.filter((l) => prev.get(l.id) !== l.q).map((l) => l.id).pop();
@@ -1476,11 +1549,22 @@ function showCustomerDisplay() {
     }
     last = m;
   };
+  const onCart = (m) => { if (m && m.type === 'cart') { lastSeen = Date.now(); draw(m); } };
   draw({ lines: [], count: 0, total: 0, shop: '' });
-  display.onmessage = (e) => { if (e.data && e.data.type === 'cart') { lastSeen = Date.now(); draw(e.data); } };
-  display.postMessage({ type: 'hello' });
+  if (display) display.onmessage = (e) => onCart(e.data);
+  // Page ouverte par la Presentation API (écran client d'une caisse Android)
+  const recv = navigator.presentation && navigator.presentation.receiver;
+  if (recv) {
+    recv.connectionList.then((list) => {
+      const add = (c) => { conns.push(c); c.onmessage = (e) => { try { onCart(JSON.parse(e.data)); } catch (err) { /* message inconnu */ } }; hello(); };
+      list.connections.forEach(add);
+      list.onconnectionavailable = (e) => add(e.connection);
+    });
+  }
+  hello();
   tick(); setInterval(tick, 1000);
   const full = document.getElementById('cd-full');
+  if (recv) full.hidden = true;
   full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
 }
@@ -1489,7 +1573,7 @@ const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
 if (start.startsWith('v=')) showVerification(start);
-else if (start === 'client' && display) showCustomerDisplay();
+else if (start === 'client') showCustomerDisplay();
 else render();
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('v=')) { location.reload(); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
