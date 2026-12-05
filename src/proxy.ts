@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabaseEnv } from '@/lib/supabase/env';
 
 const DEMO_PATH = '/demo.html';
+// Page de vérification d'un reçu (QR code du ticket) : publique, sans connexion.
+const RECEIPT_CHECK_PATH = '/recu.html';
 const PROTECTED_PREFIXES = ['/admin', '/pos', '/receipts'];
 
 // Rafraîchit la session Supabase à chaque requête et renvoie vers /login les
@@ -14,7 +16,7 @@ export async function proxy(request: NextRequest) {
 
   // La démonstration (fichier statique, données d'exemple) reste accessible
   // en permanence, base branchée ou non.
-  if (pathname === DEMO_PATH) return NextResponse.next();
+  if (pathname === DEMO_PATH || pathname === RECEIPT_CHECK_PATH) return NextResponse.next();
 
   // Base pas encore branchée : toutes les pages mènent à la démonstration.
   if (!env) {

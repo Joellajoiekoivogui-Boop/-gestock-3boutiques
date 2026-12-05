@@ -642,41 +642,12 @@ function receiptUrl(sale) {
   const pay = sale.pay === 'other' && sale.parts ? sale.parts.map((x) => PAY_CODE[x.m] + x.a).join('') : (PAY_CODE[sale.pay] || 'c');
   const items = sale.lines.map((l) => `${l.id}x${l.q}`).join('-');
   const fields = [sale.no, sale.total, stamp, SHOPS.findIndex((x) => x.id === sale.shop), pay, items];
-  return location.href.split('#')[0].split('?')[0] + '#v=' + fields.join('.');
+  // Page autonome « recu.html » : elle montre seulement le reçu (pas la caisse), sur n'importe quel téléphone.
+  // Données après « ? » (et non « # ») : certains lecteurs de QR suppriment ce qui suit « # ».
+  return new URL('recu.html', location.href.split('#')[0].split('?')[0]).href + '?v=' + fields.join('.');
 }
 function makeQr(text) { const q = qrcode(0, 'L'); q.addData(text, 'Byte'); q.make(); return q; }
 const qrSvg = (text, cell) => makeQr(text).createSvgTag({ cellSize: cell, margin: cell * 2, scalable: true });
-// Page « Vérification du reçu », ouverte en scannant le QR code.
-function showVerification(raw) {
-  let r = null;
-  try {
-    const [n, m, st, si, pay, items] = raw.slice(2).split('.');
-    const parts = [...String(pay).matchAll(/([cok])(\d*)/g)].map(([, c, a]) => ({ m: CODE_PAY[c], a: Number(a) }));
-    const lines = String(items || '').split('-').filter(Boolean).map((x) => { const [id, q] = x.split('x'); const pr = prod(id); return { name: pr ? pr.name : 'Article ' + id, q: Number(q), price: pr ? pr.price : 0 }; });
-    r = { n, m: Number(m), d: `${st.slice(6, 8)}/${st.slice(4, 6)}/${st.slice(0, 4)}`, t: `${st.slice(8, 10)}h${st.slice(10, 12)}`, s: (SHOPS[Number(si)] || { name: '' }).name, parts, lines };
-    if (!n || !st || isNaN(r.m) || !parts.length) r = null;
-  } catch (e) { r = null; }
-  const box = (inner) => `<main style="max-width:440px;margin:24px auto;padding:0 16px;font-family:Inter,system-ui,sans-serif;color:#10231b">${inner}</main>`;
-  if (!r) { document.body.innerHTML = box('<h1 style="font-family:Georgia,serif">Reçu illisible</h1><p>Ce QR code ne correspond à aucun reçu.</p>'); return; }
-  const row = (a, b, st = '') => `<div style="display:flex;justify-content:space-between;gap:12px;${st}"><span>${a}</span><span style="text-align:right">${b}</span></div>`;
-  const hr = '<hr style="border:0;border-top:1px dashed #9aa;margin:10px 0">';
-  const nArt = r.lines.reduce((t, l) => t + l.q, 0);
-  const split = r.parts.length > 1, owe = r.parts.filter((x) => x.m === 'credit').reduce((t, x) => t + (x.a || r.m), 0);
-  const payRows = split ? r.parts.map((x) => row(x.m === 'credit' ? 'Reste à crédit' : PART_LABEL[x.m], money(x.a))).join('') : row('Paiement', esc(payLabel(r.parts[0].m)));
-  document.title = 'Vérification du reçu ' + r.n;
-  document.body.innerHTML = box(`<img src="demo-logo.jpg" alt="Massagui et Fils" style="display:block;width:180px;margin:0 auto 12px">
-    <p style="background:#e3f4ea;color:#0d5c36;border-radius:12px;padding:10px 14px;font-weight:600;margin:0 0 14px">✓ Reçu émis par Massagui et Fils — ${esc(r.s)}</p>
-    <div style="background:#fff;border:1px solid #dfe5e1;border-radius:16px;padding:16px;font:14px/1.5 ui-monospace,monospace">
-      ${row('Reçu', '<b>' + esc(r.n) + '</b>')}${row('Date', '<b>' + esc(r.d) + '</b>')}${row('Heure', '<b>' + esc(r.t) + '</b>')}${hr}
-      <div style="font-weight:700;margin-bottom:4px">Achats (${nArt} article${nArt > 1 ? 's' : ''})</div>
-      ${r.lines.map((l) => `<div style="margin-top:6px">${esc(l.name)}</div>${row(l.q + ' x ' + fmt(l.price), fmt(l.q * l.price))}`).join('')}${hr}
-      ${row('<b>TOTAL</b>', '<b>' + money(r.m) + '</b>', 'font-size:16px')}
-      ${split ? '<div style="margin-top:6px;font-weight:700">Paiement en deux parties</div>' : ''}${payRows}
-      ${owe ? row('<b>Reste à payer</b>', '<b>' + money(owe) + '</b>', 'color:#9a5b00') : ''}
-    </div>
-    <p style="color:#5b6b63;font-size:13px">Démonstration : ce reçu d’exemple n’a pas de valeur. Dans la vraie application, cette page vérifiera le reçu dans la base de données (et indiquera si la dette a été réglée depuis).</p>`);
-}
-
 // ───────────────────────── Impression des reçus ─────────────────────────
 // Le ticket est dessiné comme UNE image (texte, logo et QR compris), puis envoyé
 // tel quel à l’imprimante : ce qu’on voit dans l’aperçu est exactement ce qui sort.
@@ -1607,10 +1578,11 @@ function showCustomerDisplay() {
 const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
-if (start.startsWith('v=')) showVerification(start);
+// Anciens tickets (demo.html#v=…) : on ouvre la page du reçu seule.
+if (start.startsWith('v=')) location.replace('recu.html?v=' + start.slice(2));
 else if (start === 'client') showCustomerDisplay();
 else render();
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('v=')) { location.reload(); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('v=')) { location.replace('recu.html?v=' + v.slice(2)); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
 </body>
 </html>

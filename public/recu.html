@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vérification du reçu — Massagui et Fils</title>
+<style>
+  :root { color-scheme: light; --ink: #10231b; --muted: #5b6b63; --line: #dfe5e1; --ok-bg: #e3f4ea; --ok: #0d5c36; --warn: #9a5b00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f3f5f4; color: var(--ink); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 440px; margin: 0 auto; padding: 24px 16px 40px; }
+  .logo { display: block; width: 180px; max-width: 60%; height: auto; margin: 0 auto 14px; }
+  .ok { background: var(--ok-bg); color: var(--ok); border-radius: 12px; padding: 10px 14px; font-weight: 600; margin: 0 0 14px; }
+  .bad { background: #fdecea; color: #8a1c12; border-radius: 12px; padding: 12px 14px; font-weight: 600; }
+  .ticket { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .row { display: flex; justify-content: space-between; gap: 12px; }
+  .row span:last-child { text-align: right; }
+  .name { margin-top: 6px; }
+  .sec { font-weight: 700; margin: 6px 0 2px; }
+  .total { font-size: 16px; }
+  .owe { color: var(--warn); }
+  hr { border: 0; border-top: 1px dashed #9aa; margin: 10px 0; }
+  .note { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main id="recu" aria-live="polite"><p>Chargement du reçu…</p></main>
+<script>
+// Page autonome de vérification d'un reçu, ouverte en scannant le QR code du ticket.
+// Elle n'ouvre PAS la caisse : elle ne montre que le reçu, sur n'importe quel téléphone.
+//
+// Contenu du QR : recu.html?v=N°.TOTAL.AAAAMMJJHHMM.BOUTIQUE.PAIEMENT.ARTICLES
+//   paiement : c (espèces), o (Orange Money), k (crédit), ou en deux parties « c50000k55000 »
+//   articles : « p2x2-p13x1 » (code produit × quantité)
+// Catalogue de la démo (code produit -> [nom, prix]), identique à celui de demo.html (les deux boutiques).
+const CATALOG = {"p0":["Attiéké poisson braisé",60000],"p1":["Fouti au poisson",40000],"p2":["Poulet yassa",55000],"p3":["Riz gras au poulet",45000],"p4":["Sauce feuille de manioc",35000],"p5":["Pizza margherita",70000],"p6":["Salade composée",30000],"p7":["Spaghetti bolognaise",50000],"p8":["Steak frites",85000],"p9":["Café expresso",10000],"p10":["Coca-Cola 33 cl",12000],"p11":["Eau minérale 1,5 L",10000],"p12":["Jus de bissap",15000],"p13":["Jus de gingembre",15000],"p14":["Crêpe au chocolat",25000],"p15":["Salade de fruits",20000],"p16":["Croissant",8000],"p17":["Omelette complète",30000],"q0":["Riz sauce arachide",35000],"q1":["Poulet braisé",50000],"q2":["Poisson braisé",55000],"q3":["Hamburger frites",45000],"q4":["Café expresso",12000],"q5":["Coca-Cola 33 cl",13000],"q6":["Eau minérale 1,5 L",10000],"q7":["Jus de baobab",15000],"q8":["Beignets",5000],"q9":["Thé à la menthe",8000]};
+const SHOPS = ['Nabele Plus 1', 'Nabele Plus 2'];
+const PAY = { c: 'Espèces', o: 'Orange Money', k: 'Crédit (dette)' };
+const fmt = (v) => new Intl.NumberFormat('fr-FR').format(v).replace(/\s/g, ' ');
+const money = (v) => fmt(v) + ' GNF';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const row = (a, b, cls = '') => `<div class="row ${cls}"><span>${a}</span><span>${b}</span></div>`;
+
+function parse(raw) {
+  const [n, m, st, si, pay, items] = String(raw).split('.');
+  if (!n || !/^\d{12}$/.test(st || '') || !/^\d+$/.test(m || '')) return null;
+  const parts = [...String(pay || '').matchAll(/([cok])(\d*)/g)].map(([, c, a]) => ({ c, a: Number(a) }));
+  if (!parts.length) return null;
+  const lines = String(items || '').split('-').filter(Boolean).map((x) => {
+    const [id, q] = x.split('x'); const p = CATALOG[id];
+    return { name: p ? p[0] : 'Article ' + id, price: p ? p[1] : 0, q: Number(q) || 0 };
+  });
+  return {
+    n, total: Number(m), shop: SHOPS[Number(si)] || '', parts, lines,
+    date: `${st.slice(6, 8)}/${st.slice(4, 6)}/${st.slice(0, 4)}`, time: `${st.slice(8, 10)}h${st.slice(10, 12)}`,
+  };
+}
+
+function show() {
+  const el = document.getElementById('recu');
+  // Le QR met les données après « ?v= » ; on accepte aussi « #v= » (anciens tickets).
+  const raw = new URLSearchParams(location.search).get('v') || (location.hash.startsWith('#v=') ? location.hash.slice(3) : '');
+  const r = raw ? parse(raw) : null;
+  const logo = '<img class="logo" src="demo-logo.jpg" alt="Massagui et Fils">';
+  if (!r) {
+    document.title = 'Reçu illisible';
+    el.innerHTML = `${logo}<h1 style="font-family:Georgia,serif;font-size:26px">Reçu illisible</h1><p class="bad">Ce QR code ne correspond à aucun reçu de Massagui et Fils.</p>`;
+    return;
+  }
+  const nArt = r.lines.reduce((t, l) => t + l.q, 0);
+  const split = r.parts.length > 1;
+  const owe = r.parts.filter((x) => x.c === 'k').reduce((t, x) => t + (x.a || r.total), 0);
+  const payRows = split
+    ? r.parts.map((x) => row(x.c === 'k' ? 'Reste à crédit' : PAY[x.c], money(x.a))).join('')
+    : row('Paiement', esc(r.parts[0].c === 'k' ? 'Crédit' : PAY[r.parts[0].c]));
+  document.title = 'Reçu ' + r.n + ' — Massagui et Fils';
+  el.innerHTML = `${logo}
+    <p class="ok">✓ Reçu émis par Massagui et Fils${r.shop ? ' — ' + esc(r.shop) : ''}</p>
+    <div class="ticket">
+      ${row('Reçu', '<b>' + esc(r.n) + '</b>')}${row('Date', '<b>' + esc(r.date) + '</b>')}${row('Heure', '<b>' + esc(r.time) + '</b>')}<hr>
+      <div class="sec">Achats (${nArt} article${nArt > 1 ? 's' : ''})</div>
+      ${r.lines.map((l) => `<div class="name">${esc(l.name)}</div>${row(l.q + ' x ' + fmt(l.price), fmt(l.q * l.price))}`).join('')}<hr>
+      ${row('<b>TOTAL</b>', '<b>' + money(r.total) + '</b>', 'total')}
+      ${split ? '<div class="sec">Paiement en deux parties</div>' : ''}${payRows}
+      ${owe ? row('<b>Reste à payer</b>', '<b>' + money(owe) + '</b>', 'owe') : ''}
+    </div>
+    <p class="note">Démonstration : ce reçu d’exemple n’a pas de valeur. Dans la vraie application, cette page vérifiera le reçu dans la base de données (et indiquera si la dette a été réglée depuis).</p>`;
+}
+show();
+</script>
+</body>
+</html>
