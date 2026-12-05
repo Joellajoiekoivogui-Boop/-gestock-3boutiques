@@ -124,6 +124,7 @@ export function PosTerminal({
   const [cartOpen, setCartOpen] = useState(false);
   const [success, setSuccess] = useState<CreateSaleResult | null>(null);
   const [offlineSale, setOfflineSale] = useState<OfflineSale | null>(null);
+  const [successTicket, setSuccessTicket] = useState<TicketData | null>(null);
   const [printing, setPrinting] = useState(false);
   const [pending, startTransition] = useTransition();
   // Clé d'idempotence : identique tant que le panier ne change pas, pour qu'un
@@ -270,6 +271,10 @@ export function PosTerminal({
           return;
         }
         setCartOpen(false);
+        setSuccessTicket({
+          ...buildTicket(input, result.data.receipt_number, result.data.sale_id, 'Payé'),
+          total: Number(result.data.total_amount),
+        });
         setSuccess(result.data);
         resetSale();
         router.refresh();
@@ -281,17 +286,15 @@ export function PosTerminal({
     });
   }
 
-  function saveOffline(input: SaleInput) {
-    const key = input.idempotencyKey;
-    const number = provisionalNumber(key);
+  // Ticket construit sur la caisse même (sans serveur) : il s'imprime avec ou sans internet.
+  function buildTicket(input: SaleInput, number: string, verifyKey: string, paidLabel: string): TicketData {
     const credit = input.paymentMethod === 'credit';
-    const now = new Date().toISOString();
     const customer = credit ? (customers.find((c) => c.id === input.customerId)?.name ?? input.customerName ?? null) : null;
-    const ticket: TicketData = {
+    return {
       name: receipt.name,
       tagline: receipt.tagline,
       receiptNumber: number,
-      date: formatDateTime(now, receipt.timezone),
+      date: formatDateTime(new Date().toISOString(), receipt.timezone),
       shopName: receipt.shopName,
       cashierName: receipt.cashierName,
       lines: lines.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.unitPrice * l.quantity })),
@@ -301,11 +304,18 @@ export function PosTerminal({
       refunded: 0,
       paymentLabel: paymentMethods.find((m) => m.code === input.paymentMethod)?.label ?? input.paymentMethod,
       customerName: customer || null,
-      status: credit ? 'À PAYER (CRÉDIT)' : 'Payé (hors connexion)',
+      status: credit ? 'À PAYER (CRÉDIT)' : paidLabel,
       footer: receipt.footer,
       currency,
-      verifyUrl: verifyUrlFor(key),
+      verifyUrl: verifyUrlFor(verifyKey),
     };
+  }
+
+  function saveOffline(input: SaleInput) {
+    const key = input.idempotencyKey;
+    const number = provisionalNumber(key);
+    const now = new Date().toISOString();
+    const ticket = buildTicket(input, number, key, 'Payé (hors connexion)');
     enqueue({
       key,
       userId,
@@ -319,14 +329,14 @@ export function PosTerminal({
     resetSale();
   }
 
-  async function printOffline() {
-    if (!offlineSale) return;
+  async function printLocal(ticket: TicketData | null | undefined) {
+    if (!ticket) return;
     const saved = loadSettings();
-    // Sans internet, pas de page de reçu : on imprime toujours le ticket image.
+    // Pas de page de reçu sans serveur : on imprime toujours le ticket image.
     const S = saved.printer === 'page' ? { ...saved, printer: 'image' as const } : saved;
     setPrinting(true);
     try {
-      await printTicket(offlineSale.ticket, S);
+      await printTicket(ticket, S);
       toast.success('Ticket envoyé à l’imprimante.');
     } catch (e) {
       const msg = printErrorMessage(e);
@@ -334,6 +344,16 @@ export function PosTerminal({
     } finally {
       setPrinting(false);
     }
+  }
+
+  // Vente en ligne : reçu complet du serveur si l'imprimante est « page » et
+  // qu'internet est là ; sinon ticket imprimé directement depuis la caisse.
+  function printSuccess() {
+    if (loadSettings().printer === 'page' && navigator.onLine && success) {
+      router.push(`/receipts/${success.sale_id}?print=1`);
+      return;
+    }
+    void printLocal(successTicket);
   }
 
   const ticket = (
@@ -578,10 +598,8 @@ export function PosTerminal({
             {success ? <AnimatedMoney value={Number(success.total_amount)} currency={currency} duration={0.6} /> : ''}
           </p>
           <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2">
-            <Button asChild size="xl" className="col-span-2" autoFocus>
-              <Link href={`/receipts/${success?.sale_id}?print=1`}>
-                <Printer aria-hidden /> Imprimer le reçu
-              </Link>
+            <Button size="xl" className="col-span-2" autoFocus onClick={printSuccess} disabled={printing}>
+              {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Imprimer le reçu
             </Button>
             <Button asChild variant="outline" size="lg">
               <Link href={`/receipts/${success?.sale_id}`}>
@@ -606,7 +624,7 @@ export function PosTerminal({
           </DialogHeader>
           <p className="text-center text-5xl font-bold tracking-tight">{offlineSale ? money(offlineSale.total) : ''}</p>
           <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2">
-            <Button size="xl" className="col-span-2" autoFocus onClick={printOffline} disabled={printing}>
+            <Button size="xl" className="col-span-2" autoFocus onClick={() => printLocal(offlineSale?.ticket)} disabled={printing}>
               {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Imprimer le ticket
             </Button>
             <Button variant="outline" size="lg" className="col-span-2" onClick={() => setOfflineSale(null)}>
