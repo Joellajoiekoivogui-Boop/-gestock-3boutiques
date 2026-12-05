@@ -248,6 +248,30 @@ td .sub2 { display: block; color: var(--muted-ink); font-size: 13px; }
 .credit.split .samt input { height: 48px; border: 1px solid var(--input); border-radius: 12px; padding: 0 14px; font: inherit; font-size: 18px; font-weight: 600; }
 .credit.split .pay.rest { grid-template-columns: 1fr 1fr; }
 .credit.split .sinfo { margin: 0; font-size: 14px; }
+body.cdisp { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--forest); color: #fff; font-family: Inter, system-ui, sans-serif; }
+.cd-top { display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: #fff; color: var(--forest); }
+.cd-top img { height: 56px; }
+.cd-top #cd-shop { font-weight: 700; font-size: 20px; }
+.cd-top #cd-clock { margin-left: auto; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cd-top button { border: 1px solid var(--forest); background: none; color: var(--forest); border-radius: 999px; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+#cd-main { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 24px clamp(16px, 4vw, 48px); gap: 20px; }
+.cd-idle { margin: auto; text-align: center; }
+.cd-idle img { width: min(360px, 70vw); background: #fff; border-radius: 24px; padding: 16px; }
+.cd-idle h1 { font-family: Georgia, serif; font-size: clamp(36px, 6vw, 72px); margin: 24px 0 8px; }
+.cd-idle p { font-size: clamp(18px, 2.4vw, 28px); opacity: .8; margin: 0; }
+.cd-list { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cd-list h2 { font-family: Georgia, serif; font-size: clamp(24px, 3.4vw, 40px); margin: 0 0 12px; }
+.cd-list h2 small { font-family: Inter, system-ui, sans-serif; font-size: .55em; font-weight: 500; opacity: .75; }
+.cd-list ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.cd-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.15); font-size: clamp(20px, 2.8vw, 34px); border-radius: 12px; transition: background .6s; }
+.cd-list li.new { background: rgba(10,191,101,.28); }
+.cd-list li .q { font-weight: 800; color: #7ee2ae; }
+.cd-list li .n small { display: block; font-size: .55em; opacity: .7; }
+.cd-list li b { font-variant-numeric: tabular-nums; }
+.cd-total { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; background: var(--green); color: var(--green-ink); border-radius: 20px; padding: 18px 28px; }
+.cd-total span { font-size: clamp(20px, 2.8vw, 32px); font-weight: 700; }
+.cd-total b { font-size: clamp(40px, 7vw, 88px); font-variant-numeric: tabular-nums; line-height: 1; }
+.cd-total b small { font-size: .4em; }
 .qrbox { width: 96px; flex: none; background: #fff; } .qrbox svg { display: block; width: 100%; height: auto; }
 .btn.rprint { min-height: 44px; width: 44px; padding: 0; } .btn.rprint svg { width: 20px; height: 20px; }
 td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
@@ -447,6 +471,7 @@ const ICONS = {
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/>',
   printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+  monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>',
   cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
   note: '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/>',
   bag: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
@@ -991,7 +1016,7 @@ function viewCaisse() {
     ${state.cartOpen ? '<div class="scrim" data-cart-toggle></div>' : ''}
     <aside class="ticket${state.cartOpen ? ' open' : ''}" aria-label="Panier">
       <div class="thead"><h2>Commande <small>${cartCount()} article${cartCount() > 1 ? 's' : ''}</small></h2>
-        <span style="display:flex;gap:4px">${state.cart.length ? `<button type="button" class="btn ghost" data-empty>${icon('trash')} Vider</button>` : ''}${state.cartOpen ? `<button type="button" class="btn ghost" data-cart-toggle aria-label="Fermer la commande">${icon('x')}</button>` : ''}</span></div>
+        <span style="display:flex;gap:4px"><button type="button" class="btn ghost hide-sm" data-display aria-label="Écran client" title="Ouvrir l’écran d’affichage pour le client (2e écran)">${icon('monitor')} Écran client</button>${state.cart.length ? `<button type="button" class="btn ghost" data-empty>${icon('trash')} Vider</button>` : ''}${state.cartOpen ? `<button type="button" class="btn ghost" data-cart-toggle aria-label="Fermer la commande">${icon('x')}</button>` : ''}</span></div>
       ${state.cart.length ? `<ul class="lines">${lines}</ul>` : '<div class="lines empty"><b>Commande vide</b>Touchez un plat pour l’ajouter.</div>'}
       <div class="tfoot">
         <div class="total"><span>Total</span><b>${money(total)}</b></div>
@@ -1237,6 +1262,7 @@ function render() {
     state.flash = '';
   }
   renderBottom();
+  sendDisplay();
   if (active) { const input = document.getElementById(active); input.focus(); input.setSelectionRange(pos, pos); }
 }
 function go(view) { state.view = view; try { history.replaceState(null, '', '#' + view); } catch (e) {} state.cartOpen = false; document.getElementById('modal').innerHTML = ''; render(); window.scrollTo(0, 0); }
@@ -1257,6 +1283,7 @@ document.addEventListener('click', (e) => {
   else if ('cartToggle' in d) { state.cartOpen = !state.cartOpen; render(); }
   else if ('checkout' in d) checkout();
   else if (['settings', 'btConnect', 'btForget', 'testPrint', 'resetSettings'].some((k) => k in d)) onSettingsClick(d);
+  else if ('display' in d) openCustomerDisplay();
   else if ('close' in d) document.getElementById('modal').innerHTML = '';
   else if (d.receipt) printReceipt(d.receipt);
   else if (d.role) {
@@ -1395,10 +1422,74 @@ state.sales.forEach((x) => { x.by = x.shop === 'np2' ? 'Ibrahima Barry' : 'Awa C
   state.movements.push({ id: 'm-' + id, shop: p.shop, product: p.name, type: 'Approvisionnement', qty, after: p.stock + qty, reason: 'Livraison du fournisseur', by: USERS.admin.name, time });
 });
 state.movements.reverse();
+// ───────────────────────── Double écran : écran d'affichage client ─────────────────────────
+// Un seul appareil, deux écrans : la caisse ouvre une 2e fenêtre (demo.html#client) qu'on place
+// sur le 2e écran. Les deux fenêtres se parlent par BroadcastChannel (même navigateur, sans Internet).
+const display = ('BroadcastChannel' in window) ? new BroadcastChannel('mg-demo-display') : null;
+let displayWin = null;
+function displayPayload() {
+  return {
+    type: 'cart', shop: state.shop === 'all' ? '' : shopName(state.shop),
+    lines: state.cart.map((l) => { const pr = prod(l.id); return { id: l.id, name: pr.name, q: l.q, price: pr.price }; }),
+    count: cartCount(), total: cartTotal(),
+  };
+}
+function sendDisplay() { if (display) display.postMessage(displayPayload()); }
+if (display && !location.hash.startsWith('#client')) display.onmessage = (e) => { if (e.data && e.data.type === 'hello') sendDisplay(); };
+async function openCustomerDisplay() {
+  if (!display) { alert('Ce navigateur ne permet pas le double écran. Utilisez Chrome ou Edge.'); return; }
+  if (displayWin && !displayWin.closed) { displayWin.focus(); state.flash = 'L’écran client est déjà ouvert.'; render(); return; }
+  displayWin = window.open(location.href.split('#')[0] + '#client', 'mg-ecran-client', 'popup,width=1024,height=640');
+  if (!displayWin) { alert('La fenêtre de l’écran client a été bloquée. Autorisez les fenêtres pop-up pour ce site, puis réessayez.'); return; }
+  // Chrome / Edge sur ordinateur : on essaie de placer la fenêtre sur le 2e écran (l'autorisation
+  // « Gestion des fenêtres » est demandée). Sinon, faites glisser la fenêtre sur le 2e écran.
+  try {
+    if ('getScreenDetails' in window) {
+      const sd = await window.getScreenDetails();
+      const other = sd.screens.find((x) => x !== sd.currentScreen) || null;
+      if (other) { displayWin.moveTo(other.availLeft, other.availTop); displayWin.resizeTo(other.availWidth, other.availHeight); state.flash = 'Écran client ouvert sur le 2e écran. Touchez « Plein écran » dessus.'; }
+      else state.flash = 'Un seul écran détecté : faites glisser la fenêtre « Écran client » sur le 2e écran.';
+    } else state.flash = 'Faites glisser la fenêtre « Écran client » sur le 2e écran, puis touchez « Plein écran ».';
+  } catch (e) { state.flash = 'Faites glisser la fenêtre « Écran client » sur le 2e écran, puis touchez « Plein écran ».'; }
+  render();
+}
+function showCustomerDisplay() {
+  document.title = 'Écran client — Massagui et Fils';
+  document.body.className = 'cdisp';
+  document.body.innerHTML = `<header class="cd-top"><img src="demo-logo.jpg" alt="Massagui et Fils"><span id="cd-shop"></span><span id="cd-clock"></span>
+      <button type="button" id="cd-full">Plein écran</button></header>
+    <main id="cd-main" aria-live="polite"></main>`;
+  let last = { lines: [] }, lastSeen = 0;
+  const tick = () => { const d = new Date(); document.getElementById('cd-clock').textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); if (Date.now() - lastSeen > 4000) display.postMessage({ type: 'hello' }); };
+  const draw = (m) => {
+    const prev = new Map(last.lines.map((l) => [l.id, l.q]));
+    const changed = m.lines.filter((l) => prev.get(l.id) !== l.q).map((l) => l.id).pop();
+    document.getElementById('cd-shop').textContent = m.shop || '';
+    const main = document.getElementById('cd-main');
+    if (!m.lines.length) {
+      main.innerHTML = `<div class="cd-idle"><img src="demo-logo.jpg" alt=""><h1>Bienvenue !</h1><p>Votre commande s’affichera ici.</p></div>`;
+    } else {
+      main.innerHTML = `<section class="cd-list"><h2>Votre commande <small>${m.count} article${m.count > 1 ? 's' : ''}</small></h2>
+        <ul>${m.lines.map((l) => `<li class="${l.id === changed ? 'new' : ''}"><span class="q">${l.q}×</span><span class="n">${esc(l.name)}<small>${fmt(l.price)} GNF l’unité</small></span><b>${fmt(l.q * l.price)}</b></li>`).join('')}</ul></section>
+        <section class="cd-total"><span>Total à payer</span><b>${fmt(m.total)}<small> GNF</small></b></section>`;
+      const li = main.querySelector('li.new'); if (li) li.scrollIntoView({ block: 'nearest' });
+    }
+    last = m;
+  };
+  draw({ lines: [], count: 0, total: 0, shop: '' });
+  display.onmessage = (e) => { if (e.data && e.data.type === 'cart') { lastSeen = Date.now(); draw(e.data); } };
+  display.postMessage({ type: 'hello' });
+  tick(); setInterval(tick, 1000);
+  const full = document.getElementById('cd-full');
+  full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
+}
+
 const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
 if (start.startsWith('v=')) showVerification(start);
+else if (start === 'client' && display) showCustomerDisplay();
 else render();
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('v=')) { location.reload(); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
