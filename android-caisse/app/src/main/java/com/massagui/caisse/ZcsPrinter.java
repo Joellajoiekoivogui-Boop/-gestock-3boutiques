@@ -31,6 +31,18 @@ final class ZcsPrinter {
         return printer;
     }
 
+    /** Essai de l'écran LCD client du kit ZCS (écran d'accueil). Renvoie le code (0 = réussi). */
+    static String lcdTest() {
+        try {
+            get();
+            Sys sys = DriverManager.getInstance().getBaseSysDevice();
+            if (sys == null) return "pas de Sys";
+            return "code " + sys.showLcdMainScreen();
+        } catch (Throwable t) {
+            return t.getClass().getSimpleName();
+        }
+    }
+
     static String status() {
         try {
             Printer p = get();

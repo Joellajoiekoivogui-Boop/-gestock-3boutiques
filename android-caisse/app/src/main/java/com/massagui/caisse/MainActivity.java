@@ -89,8 +89,12 @@ public class MainActivity extends Activity {
     /** Affiche l'écran client sur le 2e écran. Renvoie « ok », ou la raison de l'échec. */
     String showCustomer() {
         Display[] list = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
-        if (list.length == 0) return "aucun 2e écran Android";
-        Display target = list[0];
+        Display target = list.length > 0 ? list[0] : null;
+        if (target == null) {
+            // Certains écrans clients ne sont pas classés « présentation » : on prend tout autre écran.
+            for (Display d : displays.getDisplays()) if (d.getDisplayId() != Display.DEFAULT_DISPLAY) { target = d; break; }
+        }
+        if (target == null) return "aucun 2e écran Android. " + diagnostic();
         if (presentation != null && presentation.isShowing() && presentation.getDisplay().getDisplayId() == target.getDisplayId()) {
             presentation.push(lastCart);
             return "ok";
@@ -101,12 +105,28 @@ public class MainActivity extends Activity {
             presentation.show();
         } catch (WindowManager.InvalidDisplayException e) {
             presentation = null;
-            return "écran refusé par Android";
+            return "écran refusé par Android. " + diagnostic();
         }
         return "ok";
     }
 
     String lastCart() { return lastCart; }
+
+    /** Ce qu'Android et le kit ZCS voient, pour comprendre comment l'écran client est branché. */
+    String diagnostic() {
+        StringBuilder b = new StringBuilder("Écrans vus par Android : ");
+        for (Display d : displays.getDisplays()) {
+            android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+            d.getRealMetrics(m);
+            b.append("[").append(d.getDisplayId()).append(" ").append(d.getName()).append(" ")
+             .append(m.widthPixels).append("x").append(m.heightPixels).append(" flags=").append(d.getFlags()).append("] ");
+        }
+        b.append("· Modèle : ").append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL)
+         .append(" (Android ").append(android.os.Build.VERSION.RELEASE).append(")");
+        b.append(" · LCD ZCS : ").append(ZcsPrinter.lcdTest());
+        b.append(" · Imprimante : ").append(ZcsPrinter.status());
+        return b.toString();
+    }
 
     /** Fonctions appelées par le site (JavaScript). */
     class Bridge {
@@ -119,7 +139,7 @@ public class MainActivity extends Activity {
                 try { r = MainActivity.this.showCustomer(); } catch (Exception e) { r = String.valueOf(e.getMessage()); }
                 synchronized (lock) { out[0] = r; lock.notifyAll(); }
             });
-            synchronized (lock) { try { lock.wait(3000); } catch (InterruptedException ignored) { } }
+            synchronized (lock) { try { lock.wait(8000); } catch (InterruptedException ignored) { } }
             return out[0];
         }
 

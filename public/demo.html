@@ -1531,8 +1531,9 @@ function openPresentation() {
 async function openCustomerDisplay() {
   if (window.AndroidPos) {
     const r = window.AndroidPos.showCustomer();
-    state.flash = r === 'ok' ? 'Écran client affiché.' : 'L’application n’a trouvé aucun écran client (' + r + ').';
-    sendDisplay(); render(); return;
+    if (r === 'ok') { state.flash = 'Écran client affiché.'; sendDisplay(); render(); return; }
+    alert('L’application n’a pas pu afficher l’écran client.\n\n' + r + '\n\nPrenez ce message en photo et envoyez-le : il montre comment l’écran client est branché.');
+    return;
   }
   if (presConn && presConn.state === 'connected') { sendDisplay(); state.flash = 'L’écran client est déjà connecté.'; render(); return; }
   if (isAndroid) {
