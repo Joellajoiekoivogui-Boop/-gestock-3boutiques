@@ -3,6 +3,7 @@ import { formatAmount, formatDateTime, formatMoney } from '@/lib/format';
 import { RECEIPT_STATUS_LABELS } from '@/lib/receipt';
 import type { ReceiptData } from '@/lib/sales';
 import { cn } from '@/lib/utils';
+import { ReceiptQr } from './receipt-qr';
 
 const WIDTHS: Record<ReceiptFormat, string> = {
   '80mm': 'w-[80mm] px-[4mm] text-[12px]',
@@ -152,6 +153,9 @@ export function ReceiptView({ data, format }: { data: ReceiptData; format: Recei
         </dd>
       </dl>
       {cancelled && sale.cancel_reason && <p className="mt-1">Motif d’annulation : {sale.cancel_reason}</p>}
+
+      <Rule />
+      <ReceiptQr saleId={sale.id} className="py-1" />
 
       {settings.receipt_footer && (
         <>

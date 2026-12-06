@@ -4,11 +4,13 @@ import type { ReceiptFormat } from '@/lib/database.types';
 import { formatAmount, formatDateTime } from '@/lib/format';
 import { pdfSafe, RECEIPT_STATUS_LABELS } from '@/lib/receipt';
 import type { ReceiptData } from '@/lib/sales';
+import { makeQr, verifyUrlFor } from '@/lib/thermal/ticket';
 
 type Op =
   | { kind: 'text'; text: string; align: 'left' | 'center'; bold?: boolean; size?: number }
   | { kind: 'pair'; left: string; right: string; bold?: boolean; size?: number }
   | { kind: 'rule' }
+  | { kind: 'qr'; text: string }
   | { kind: 'gap' };
 
 function receiptOps(data: ReceiptData): Op[] {
@@ -45,6 +47,10 @@ function receiptOps(data: ReceiptData): Op[] {
   if (sale.sale_status === 'cancelled' && sale.cancel_reason) {
     ops.push({ kind: 'text', text: `Motif d’annulation : ${sale.cancel_reason}`, align: 'left' });
   }
+  // Même lien de vérification que sur le ticket imprimé.
+  ops.push({ kind: 'rule' });
+  ops.push({ kind: 'qr', text: verifyUrlFor(sale.id) });
+  ops.push({ kind: 'text', text: 'Scannez pour vérifier ce reçu', align: 'center' });
   if (settings.receipt_footer) {
     ops.push({ kind: 'rule' });
     ops.push({ kind: 'text', text: settings.receipt_footer, align: 'center', bold: true });
@@ -64,6 +70,7 @@ export async function downloadReceiptPdf(data: ReceiptData, format: ReceiptForma
   const contentWidth = (thermal ? pageWidth : 120) - 2 * (thermal ? margin : 0);
   const left = thermal ? margin : (pageWidth - 120) / 2;
   const right = left + contentWidth;
+  const qrSize = Math.min(contentWidth, 34);
 
   // Première passe : mesure de la hauteur nécessaire (tickets).
   const measure = new jsPDF({ unit: 'mm', format: [pageWidth, 300] });
@@ -74,6 +81,7 @@ export async function downloadReceiptPdf(data: ReceiptData, format: ReceiptForma
     measure.setFontSize(size);
     if (op.kind === 'text') height += measure.splitTextToSize(pdfSafe(op.text), contentWidth).length * lineHeight(size);
     else if (op.kind === 'pair') height += lineHeight(size);
+    else if (op.kind === 'qr') height += qrSize + 2;
     else height += 2.5;
   }
   height += margin;
@@ -100,6 +108,15 @@ export async function downloadReceiptPdf(data: ReceiptData, format: ReceiptForma
       y += lineHeight(size);
       doc.text(pdfSafe(op.left), left, y);
       doc.text(pdfSafe(op.right), right, y, { align: 'right' });
+    } else if (op.kind === 'qr') {
+      const q = makeQr(op.text);
+      const n = q.getModuleCount();
+      const cell = qrSize / n;
+      const x0 = left + (contentWidth - qrSize) / 2;
+      y += 1;
+      doc.setFillColor(0, 0, 0);
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) doc.rect(x0 + c * cell, y + r * cell, cell + 0.02, cell + 0.02, 'F');
+      y += qrSize + 1;
     } else {
       y += 1.25;
       doc.setLineDashPattern([0.8, 0.8], 0);
