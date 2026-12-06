@@ -346,7 +346,24 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
   .stocktable td:last-child { grid-column: 1 / -1; }
   .acts { justify-content: stretch; } .acts .btn { flex: 1; }
 }
+.print-only { display: none; }
+#ach-form { display: grid; grid-template-columns: 1fr 160px; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+#ach-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+#ach-form input[type=text], #ach-form select { width: 100%; min-width: 0; height: 48px; border: 1px solid var(--input); border-radius: 999px; padding: 0 16px; font: inherit; background: var(--card); color: var(--ink); }
+#ach-form .chk { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; }
+#ach-form .chk input { width: 20px; height: 20px; accent-color: var(--destructive, #c8321f); }
+#ach-form button { grid-column: 1 / -1; }
+.achlist { list-style: none; margin: 0; padding: 0; }
+.achlist li { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.achlist li > div { flex: 1; min-width: 0; }
+.achlist small { display: block; color: var(--muted-ink); font-size: 13px; }
+.achlist .done b { text-decoration: line-through; color: var(--muted-ink); }
+.achsheet { width: 100%; border-collapse: collapse; font-size: 12px; }
+.achsheet th, .achsheet td { border-bottom: 1px solid #999; padding: 6px; text-align: left; vertical-align: top; }
+@media (max-width: 640px) { #ach-form { grid-template-columns: 1fr; } }
 @media print {
+  .print-only { display: block !important; }
+  .flash { display: none !important; }
   body { background: #fff; }
   .top, .note, .shopbar, .bottom, .no-print { display: none !important; }
   .page { padding: 0 !important; max-width: none; }
@@ -436,6 +453,7 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
       <button type="button" class="tab" data-view="ventes"><svg viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>Mes ventes</button>
       <button type="button" class="tab" data-view="bord" data-admin><svg viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Tableau de bord</button>
       <button type="button" class="tab" data-view="credits"><svg viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>Crédits</button>
+      <button type="button" class="tab" data-view="achats"><svg viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Achats</button>
       <button type="button" class="tab" data-view="produits" data-admin><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>Produits</button>
       <button type="button" class="tab" data-view="stocks" data-admin><svg viewBox="0 0 24 24"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></svg>Stocks</button>
     </nav>
@@ -499,6 +517,7 @@ const hadCredit = (s) => creditPart(s) > 0;
 const sumDue = (rows) => rows.reduce((t, s) => t + due(s), 0);
 const payText = (s) => (s.pay === 'other' && s.parts ? s.parts.map((x) => `${PART_LABEL[x.m]} ${fmt(x.a)}`).join(' + ') : payLabel(s.pay));
 const ICONS = {
+  list: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   pot: '<path d="M2 12h20"/><path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><path d="m4 8 16-4"/><path d="m8.86 6.78-.45-1.81a2 2 0 0 1 1.45-2.43l1.94-.48a2 2 0 0 1 2.43 1.46l.45 1.8"/>',
@@ -738,6 +757,7 @@ const logoReady = () => (LOGO_IMG.complete && LOGO_IMG.naturalWidth ? Promise.re
 
 // Dessine le ticket (fond blanc, encre noire) selon les réglages.
 async function ticketCanvas(sale, S = printSettings) {
+  if (sale && sale.kind === 'achats') return achatsCanvas(S);
   const W = S.paper === 80 ? 576 : 384;                 // 8 points par mm (203 dpi)
   const M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8);
   const k = TEXT_SCALE[S.textSize] || 1;
@@ -1213,6 +1233,66 @@ function viewStocks() {
         : '<tr><td colspan="6" style="text-align:center;color:var(--muted-ink)">Aucun mouvement.</td></tr>'}
     </tbody></table></div></div></div>`;
 }
+// Achats à effectuer : la caissière note ce qui manque ; impression ticket ou A4.
+function achatsToBuy() {
+  return state.purchases.filter((x) => inShop(x) && x.status === 'pending').sort((a, b) => Number(b.urgent) - Number(a.urgent));
+}
+function viewAchats() {
+  const open = achatsToBuy(), done = state.purchases.filter((x) => inShop(x) && x.status === 'bought').slice(0, 10);
+  const all = state.shop === 'all', where = all ? 'Les deux boutiques' : shopName(state.shop);
+  const e = state.achErr || {};
+  const item = (x) => `<li class="${x.status === 'bought' ? 'done' : ''}"><div><b style="font-weight:600">${esc(x.label)}</b>${x.qty ? ` · ${esc(x.qty)}` : ''} ${x.urgent && x.status === 'pending' ? '<span class="badge out">Urgent</span>' : ''}
+      <small>${x.status === 'bought' ? `Acheté · ${esc(x.doneBy)} · ${x.doneTime}` : `${x.time} · ${esc(x.by)}`}${all ? ' · ' + esc(shopName(x.shop)) : ''}</small></div>
+      ${x.status === 'pending' ? `<button type="button" class="btn" data-buy="${x.id}">${icon('ok')} Acheté</button>` : `<button type="button" class="btn ghost" data-unbuy="${x.id}">Remettre</button>`}</li>`;
+  return `<div class="page">
+    <div class="phead no-print"><div><h1>Achats à effectuer</h1><p>${esc(where)} · notez ce qui manque, cochez quand c’est acheté, imprimez la liste pour aller au marché.</p></div>
+      <div class="acts"><button type="button" class="btn" data-ach-ticket>${icon('printer')} Imprimer (ticket)</button><button type="button" class="btn green" data-ach-a4>${icon('printer')} Imprimer (A4 / PDF)</button></div></div>
+    <section class="print-only"><h1 style="font:700 20px var(--serif)">Achats à effectuer</h1><p style="margin:4px 0 10px">MassaGui Fils SARL.U — ${esc(where)} · imprimé le ${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} à ${nowTime()} · ${open.length} article${open.length > 1 ? 's' : ''}</p>
+      ${open.length ? `<table class="achsheet"><thead><tr><th style="width:24px">✓</th><th>Article</th><th>Quantité</th>${all ? '<th>Boutique</th>' : ''}<th>Noté par</th></tr></thead><tbody>
+      ${open.map((x) => `<tr><td>☐</td><td><b>${esc(x.label)}</b>${x.urgent ? ' <b>(URGENT)</b>' : ''}</td><td>${esc(x.qty || '')}</td>${all ? `<td>${esc(shopName(x.shop))}</td>` : ''}<td>${esc(x.by)} · ${x.time}</td></tr>`).join('')}</tbody></table>` : '<p>Rien à acheter pour le moment.</p>'}</section>
+    <div class="panel no-print">
+      ${`<form id="ach-form" novalidate>
+        <label>Ce qu’il faut acheter<input id="ach-label" type="text" placeholder="Ex. : huile, gaz, oignons" autocomplete="off" value="${esc(e.labelValue || '')}">${e.label ? `<span class="err" role="alert">${e.label}</span>` : ''}</label>
+        <label>Quantité<input id="ach-qty" type="text" placeholder="Ex. : 5 L" autocomplete="off" value="${esc(e.qtyValue || '')}"></label>
+        ${all ? `<label style="grid-column:1/-1">Boutique<select id="ach-shop">${SHOPS.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+        <label class="chk"><input id="ach-urgent" type="checkbox"> Urgent</label>
+        <button type="submit" class="btn green">${icon('plus')} Ajouter à la liste</button></form>`}
+      <h2 style="padding:14px 20px 4px">À acheter (${open.length})</h2>
+      ${open.length ? `<ul class="achlist">${open.map(item).join('')}</ul>` : '<p class="empty2">Rien à acheter pour le moment.</p>'}
+      ${done.length ? `<h2 style="padding:14px 20px 4px">Derniers achats cochés</h2><ul class="achlist">${done.map(item).join('')}</ul>` : ''}
+    </div></div>`;
+}
+// Ticket des achats (même rouleau que les reçus).
+async function achatsCanvas(S = printSettings) {
+  const open = achatsToBuy(), W = S.paper === 80 ? 576 : 384, M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8), k = TEXT_SCALE[S.textSize] || 1;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = 3000;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, cv.height); g.fillStyle = '#000';
+  let y = 4;
+  const font = (px, bold) => { g.font = `${bold || S.bold ? 'bold ' : ''}${Math.round(px * k)}px Arial, Helvetica, sans-serif`; };
+  const step = (px) => Math.round(px * k * 1.3);
+  const center = (t, px, bold) => { font(px, bold); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(t, W / 2, y, W - 2 * M); y += step(px); };
+  const left = (t, px, bold) => { font(px, bold); g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(t, M, y, W - 2 * M); y += step(px); };
+  const hr = () => { y += 4; for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2); y += 10; };
+  center('MassaGui Fils SARL.U', 26, true); center('ACHATS À EFFECTUER', 24, true);
+  center(state.shop === 'all' ? 'Les deux boutiques' : shopName(state.shop), 20);
+  center(`Imprimé le ${new Date().toLocaleDateString('fr-FR')} à ${nowTime()}`, 20);
+  center(`${open.length} article${open.length > 1 ? 's' : ''}`, 20); hr();
+  const urgent = open.filter((x) => x.urgent), rest = open.filter((x) => !x.urgent);
+  // Ligne trop longue : coupée sur plusieurs lignes (pas de texte écrasé).
+  const line = (x) => {
+    font(22); const words = `[ ] ${x.label}${x.qty ? ' — ' + x.qty : ''}${state.shop === 'all' ? ' (' + shopName(x.shop) + ')' : ''}`.split(' ');
+    let cur = '';
+    for (const w of words) { const t = cur ? cur + ' ' + w : w; if (cur && g.measureText(t).width > W - 2 * M) { left(cur, 22); cur = '    ' + w; } else cur = t; }
+    if (cur) left(cur, 22);
+  };
+  if (!open.length) left('Rien à acheter pour le moment.', 22);
+  if (urgent.length) { left('URGENT', 22, true); urgent.forEach(line); hr(); }
+  if (rest.length) { if (urgent.length) left('À acheter', 22, true); rest.forEach(line); hr(); }
+  center('Cochez au fur et à mesure des achats.', 18);
+  y += 24;
+  const out = document.createElement('canvas'); out.width = W; out.height = y; out.getContext('2d').drawImage(cv, 0, 0);
+  return out;
+}
 // Produits (administrateur) : renommer, changer le prix, ajouter une photo.
 function viewProduits() {
   const list = PRODUCTS.filter(inShop).slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -1312,14 +1392,14 @@ function viewImpression() {
 
 function renderBottom() {
   const admin = isAdminRole();
-  const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits'], ['bord', 'board', 'Tableau']] : [['ventes', 'receipt', 'Ventes']];
-  const right = admin ? [['produits', 'pencil', 'Produits'], ['stocks', 'boxes', 'Stocks']] : [['credits', 'note', 'Crédits']];
+  const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits'], ['bord', 'board', 'Tableau']] : [['ventes', 'receipt', 'Ventes'], ['achats', 'list', 'Achats']];
+  const right = admin ? [['achats', 'list', 'Achats'], ['produits', 'pencil', 'Produits'], ['stocks', 'boxes', 'Stocks']] : [['credits', 'note', 'Crédits']];
   const spacer = '<span style="flex:1" aria-hidden="true"></span>';
   const btn = ([v, ic, label]) => `<button type="button" data-view="${v}" ${state.view === v ? 'aria-current="page"' : ''}>${icon(ic)}${label}</button>`;
   const center = state.view === 'caisse'
     ? `<button type="button" class="round" data-cart-toggle aria-label="Panier (${cartCount()})">${icon('bag')}Panier${cartCount() ? `<span class="count">${cartCount()}</span>` : ''}</button>`
     : `<button type="button" class="round" data-view="caisse" aria-label="Ouvrir la caisse">${icon('bag')}Caisse</button>`;
-  document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('') + spacer;
+  document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('') + (tabs.length === right.length ? '' : spacer);
 }
 
 function renderShopbar() {
@@ -1345,7 +1425,7 @@ function render() {
   document.querySelectorAll('.tabs [data-view]').forEach((b) => b.toggleAttribute('aria-current', false));
   document.querySelector(`.tabs [data-view="${state.view === 'dossier' ? 'credits' : state.view === 'impression' ? 'bord' : state.view}"]`).setAttribute('aria-current', 'page');
   setNote();
-  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, produits: viewProduits, stocks: viewStocks, impression: viewImpression })[state.view]();
+  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression })[state.view]();
   document.getElementById('main').innerHTML = html;
   if (state.flash) {
     document.querySelector('.flash')?.remove();
@@ -1391,6 +1471,10 @@ document.addEventListener('click', (e) => {
   }
   else if (d.stock) { state.stockErr = ''; stockDialog(d.stock, d.type); }
   else if (d.prodedit) productDialog(d.prodedit);
+  else if (d.buy) { const x = state.purchases.find((y) => y.id === d.buy); Object.assign(x, { status: 'bought', doneBy: USERS[state.role].name, doneTime: nowTime() }); state.flash = `« ${x.label} » coché comme acheté.`; render(); }
+  else if (d.unbuy) { const x = state.purchases.find((y) => y.id === d.unbuy); x.status = 'pending'; render(); }
+  else if ('achTicket' in d) printWith({ kind: 'achats', no: 'Achats à effectuer' });
+  else if ('achA4' in d) window.print();
   else if ('print' in d) {
     let rule = document.getElementById('a4-page-rule');
     if (!rule) { rule = document.createElement('style'); rule.id = 'a4-page-rule'; rule.textContent = '@page { size: A4; margin: 12mm; }'; document.head.appendChild(rule); }
@@ -1430,6 +1514,15 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('submit', (e) => {
+  if (e.target.id === 'ach-form') {
+    e.preventDefault();
+    const label = document.getElementById('ach-label').value.trim().replace(/\s+/g, ' '), qty = document.getElementById('ach-qty').value.trim();
+    if (label.length < 2) { state.achErr = { label: 'Indiquez ce qu’il faut acheter.', labelValue: label, qtyValue: qty }; render(); document.getElementById('ach-label').focus(); return; }
+    const shop = document.getElementById('ach-shop')?.value || state.shop;
+    state.purchases.unshift({ id: 'a' + Date.now(), shop, label, qty, urgent: document.getElementById('ach-urgent').checked, status: 'pending', by: USERS[state.role].name, time: nowTime() });
+    state.achErr = {}; render(); document.getElementById('ach-label').focus();
+    return;
+  }
   if (e.target.id === 'prod-form') {
     e.preventDefault();
     const id = e.target.dataset.id, name = document.getElementById('pd-name').value.trim().replace(/\s+/g, ' ');
@@ -1524,6 +1617,14 @@ function seedTime(i, n) {
     const sale = recordSale(items.map(([id, q]) => ({ id, q })), ['cash', 'om', 'credit'][i], 30 + i, seedTime(i, 3));
     if (sale.pay === 'credit') { const c = openDossier('Aïssatou Camara', '+224 624 00 00 04'); c.since = '15 novembre'; sale.customerId = c.id; sale.customer = c.name; sale.phone = c.phone; }
   });
+// Achats à effectuer d'exemple.
+state.purchases = [
+  { id: 'a1', shop: 'np1', label: 'Gaz butane', qty: '2 bouteilles', urgent: true, status: 'pending', by: 'Awa Camara', time: '08:05' },
+  { id: 'a2', shop: 'np1', label: 'Huile', qty: '5 L', urgent: false, status: 'pending', by: 'Awa Camara', time: '09:40' },
+  { id: 'a3', shop: 'np1', label: 'Oignons', qty: '1 sac', urgent: false, status: 'pending', by: 'Awa Camara', time: '11:15' },
+  { id: 'a4', shop: 'np2', label: 'Charbon', qty: '3 sacs', urgent: true, status: 'pending', by: 'Ibrahima Barry', time: '08:30' },
+  { id: 'a5', shop: 'np2', label: 'Pain', qty: '20', urgent: false, status: 'bought', by: 'Ibrahima Barry', time: '07:10', doneBy: 'Ibrahima Barry', doneTime: '07:45' },
+];
 // Dépenses d'exemple : condiments achetés avec l'argent de la caisse.
 state.expenses = [
   { id: 'e1', shop: 'np1', label: 'Piment, oignons et ail', amount: 15000, by: 'Awa Camara', time: '08:10' },
@@ -1706,7 +1807,7 @@ function showCustomerDisplay() {
   document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
 }
 
-const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'produits', 'stocks', 'impression'];
+const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'achats', 'produits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
 // Anciens tickets (demo.html#v=…) : on ouvre la page du reçu seule.
