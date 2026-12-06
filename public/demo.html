@@ -451,19 +451,20 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
 <script src="demo-qrcode.js"></script>
 <script>
 const CATS = [
+  { id: 'pp', name: 'Poissons et poulets', tone: 1, icon: 'pot' }, { id: 'ch', name: 'Chawarmas', tone: 2, icon: 'cutlery' },
   { id: 'af', name: 'Plats africains', tone: 1, icon: 'pot' }, { id: 'eu', name: 'Plats européens', tone: 2, icon: 'pizza' },
   { id: 'bo', name: 'Boissons', tone: 3, icon: 'cup' }, { id: 'de', name: 'Desserts', tone: 4, icon: 'cake' }, { id: 'pd', name: 'Petit-déjeuner', tone: 5, icon: 'croissant' },
 ];
 const PRODUCTS = [
-  ['Attiéké poisson braisé', 'af', 60000, null, 'Semoule de manioc, poisson grillé', 'pot'], ['Fouti au poisson', 'af', 40000, null, 'Riz, sauce gombo et poisson fumé', 'pot'],
-  ['Poulet yassa', 'af', 55000, null, 'Poulet mariné aux oignons et citron', 'pot'], ['Riz gras au poulet', 'af', 45000, null, 'Riz parfumé, poulet braisé, légumes', 'pot'],
-  ['Sauce feuille de manioc', 'af', 35000, null, 'Servie avec riz blanc', 'soup'],
-  ['Pizza margherita', 'eu', 70000, null, 'Tomate, mozzarella, basilic', 'pizza'], ['Salade composée', 'eu', 30000, null, 'Crudités de saison', 'salad'],
-  ['Spaghetti bolognaise', 'eu', 50000, null, 'Sauce tomate et bœuf haché', 'cutlery'], ['Steak frites', 'eu', 85000, null, 'Bœuf grillé, frites maison', 'beef'],
+  // Carte fournie par l'administrateur (mêmes plats et prix dans les deux boutiques).
+  ['Poisson braisé 150 000', 'pp', 150000, null, 'Avec salade, frites ou attiéké', 'pot'], ['Poisson braisé 130 000', 'pp', 130000, null, 'Avec salade, frites ou attiéké', 'pot'],
+  ['Poisson braisé 120 000', 'pp', 120000, null, 'Avec salade, frites ou attiéké', 'pot'], ['Poisson braisé 100 000', 'pp', 100000, null, 'Avec salade, frites ou attiéké', 'pot'],
+  ['Poisson braisé 80 000', 'pp', 80000, null, 'Avec salade, frites ou attiéké', 'pot'], ['Poulet entier', 'pp', 140000, null, 'Avec salade, frites ou attiéké', 'beef'],
+  ['Demi-poulet', 'pp', 70000, null, 'Avec salade, frites ou attiéké', 'beef'], ['Cuisse de poulet', 'pp', 60000, null, 'Avec salade, frites ou attiéké', 'beef'],
+  ['Chawarma poulet', 'ch', 25000, null, '', 'cutlery'], ['Chawarma viande', 'ch', 40000, null, '', 'cutlery'],
+  ['Soupe', 'af', 40000, null, '', 'soup'], ['Foufou banane', 'af', 50000, null, '', 'pot'], ['Spaghetti (pilon)', 'eu', 20000, null, '', 'cutlery'],
   ['Café expresso', 'bo', 10000, null, '', 'coffee'], ['Coca-Cola 33 cl', 'bo', 12000, 6, '', 'cup'], ['Eau minérale 1,5 L', 'bo', 10000, 44, '', 'cup'],
   ['Jus de bissap', 'bo', 15000, 3, 'Fait maison', 'cup'], ['Jus de gingembre', 'bo', 15000, 20, 'Fait maison', 'cup'],
-  ['Crêpe au chocolat', 'de', 25000, null, '', 'cake'], ['Salade de fruits', 'de', 20000, null, 'Fruits frais de saison', 'cake'],
-  ['Croissant', 'pd', 8000, 0, '', 'croissant'], ['Omelette complète', 'pd', 30000, null, 'Œufs, pain, café ou thé', 'croissant'],
 ].map(([name, cat, price, stock, desc, icon], i) => ({ id: 'p' + i, shop: 'np1', name, cat, price, stock, desc, icon }));
 // Deux boutiques : chacune a ses produits, ses prix et son stock.
 const SHOPS = [{ id: 'np1', name: 'Nabele Plus 1' }, { id: 'np2', name: 'Nabele Plus 2' }];
@@ -478,8 +479,12 @@ function addMovement(p, type, qty, reason) {
   state.movements.unshift({ id: 'm' + Date.now() + Math.random(), shop: p.shop, product: p.name, type, qty, after: p.stock, reason, by: USERS[state.role].name, time: nowTime() });
 }
 [
-  ['Riz sauce arachide', 'af', 35000, null, 'Riz blanc, sauce arachide et viande', 'soup'], ['Poulet braisé', 'af', 50000, null, 'Demi-poulet, alloco', 'pot'],
-  ['Poisson braisé', 'af', 55000, null, 'Poisson du jour, attiéké', 'pot'], ['Hamburger frites', 'eu', 45000, null, 'Bœuf, cheddar, frites', 'beef'],
+  ['Poisson braisé 150 000', 'pp', 150000, null, 'Avec salade, frites ou attiéké', 'pot'], ['Poisson braisé 130 000', 'pp', 130000, null, 'Avec salade, frites ou attiéké', 'pot'],
+  ['Poisson braisé 120 000', 'pp', 120000, null, 'Avec salade, frites ou attiéké', 'pot'], ['Poisson braisé 100 000', 'pp', 100000, null, 'Avec salade, frites ou attiéké', 'pot'],
+  ['Poisson braisé 80 000', 'pp', 80000, null, 'Avec salade, frites ou attiéké', 'pot'], ['Poulet entier', 'pp', 140000, null, 'Avec salade, frites ou attiéké', 'beef'],
+  ['Demi-poulet', 'pp', 70000, null, 'Avec salade, frites ou attiéké', 'beef'], ['Cuisse de poulet', 'pp', 60000, null, 'Avec salade, frites ou attiéké', 'beef'],
+  ['Chawarma poulet', 'ch', 25000, null, '', 'cutlery'], ['Chawarma viande', 'ch', 40000, null, '', 'cutlery'],
+  ['Soupe', 'af', 40000, null, '', 'soup'], ['Foufou banane', 'af', 50000, null, '', 'pot'], ['Spaghetti (pilon)', 'eu', 20000, null, '', 'cutlery'],
   ['Café expresso', 'bo', 12000, null, '', 'coffee'], ['Coca-Cola 33 cl', 'bo', 13000, 10, '', 'cup'], ['Eau minérale 1,5 L', 'bo', 10000, 4, '', 'cup'],
   ['Jus de baobab', 'bo', 15000, 12, 'Fait maison', 'cup'], ['Beignets', 'pd', 5000, 30, 'Sachet de 5', 'croissant'], ['Thé à la menthe', 'bo', 8000, null, '', 'coffee'],
 ].forEach(([name, cat, price, stock, desc, icon], i) => PRODUCTS.push({ id: 'q' + i, shop: 'np2', name, cat, price, stock, desc, icon }));
@@ -1536,7 +1541,7 @@ state.expenses = [
 });
 // Vendeurs des ventes d'exemple, et approvisionnements du matin.
 state.sales.forEach((x) => { x.by = x.shop === 'np2' ? 'Ibrahima Barry' : 'Awa Camara'; });
-[['p10', 24, '07:30'], ['p11', 48, '07:30'], ['p13', 30, '07:45'], ['q5', 24, '07:40'], ['q8', 40, '07:40']].forEach(([id, qty, time]) => {
+[['p14', 24, '07:30'], ['p15', 48, '07:30'], ['p16', 30, '07:45'], ['q14', 24, '07:40'], ['q17', 40, '07:40']].forEach(([id, qty, time]) => {
   const p = prod(id);
   state.movements.push({ id: 'm-' + id, shop: p.shop, product: p.name, type: 'Approvisionnement', qty, after: p.stock + qty, reason: 'Livraison du fournisseur', by: USERS.admin.name, time });
 });
