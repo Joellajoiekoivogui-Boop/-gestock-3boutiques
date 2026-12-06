@@ -1286,8 +1286,9 @@ async function piscineCanvas(t, S = printSettings) {
   g.fillText(dd(now), W / 2, y); y += Math.round(px * 1.15);
   center(`Valable ${POOL[t.pool].hours}`, 26, true);
   hr(); pair('Prix', money(t.price)); pair('Ticket', `${t.no}  (${t.i}/${t.n})`); pair('Heure', t.time); pair('Paiement', t.pay === 'om' ? 'Orange Money' : 'Espèces'); pair('Caissier', t.by); hr();
-  // QR (démo : il contient le détail du ticket ; dans l'application, le lien de vérification).
-  const q = makeQr(`Ticket piscine ${t.no} ${POOL[t.pool].label} ${dd(now)} (${t.i}/${t.n}) - démonstration`), n = q.getModuleCount();
+  // QR : ouvre la page de vérification (ici, sa version d'exemple, car la démo n'enregistre rien).
+  const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const q = makeQr(`${location.origin}/p/exemple?f=${t.pool === 'nuitee' ? 'nuitee' : 'journee'}&d=${iso}&n=${t.n}&no=${encodeURIComponent(t.no)}`), n = q.getModuleCount();
   const cell = Math.max(3, Math.min(Math.max(4, Math.min(8, Math.floor(300 / (n + 4)))), Math.floor((W - 2 * M) / (n + 4)))), size = n * cell, x0 = Math.round((W - size) / 2);
   y += cell; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x0 + c * cell, y + r * cell, cell, cell); y += size + cell;
   center('Scannez pour vérifier ce ticket', 18); hr();
