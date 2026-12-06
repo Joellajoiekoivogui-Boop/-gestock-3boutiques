@@ -54,6 +54,8 @@ p { margin: 0; }
 .tabs { display: flex; gap: 4px; padding: 4px; margin: 0 auto; border-radius: 999px; background: var(--muted); }
 .tab { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--muted-ink); font-weight: 600; font-size: 15px; white-space: nowrap; }
 .tab svg { width: 18px; height: 18px; }
+@media (max-width: 1440px) { .tab { padding: 0 11px; gap: 6px; font-size: 14px; } .tabs { gap: 2px; } }
+@media (max-width: 1300px) { .tab svg { display: none; } }
 .tab:hover { color: var(--ink); }
 .tab[aria-current="page"] { background: var(--forest); color: #fff; }
 .tab[hidden] { display: none; }
@@ -453,6 +455,7 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
       <button type="button" class="tab" data-view="ventes"><svg viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>Mes ventes</button>
       <button type="button" class="tab" data-view="bord" data-admin><svg viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Tableau de bord</button>
       <button type="button" class="tab" data-view="credits"><svg viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>Crédits</button>
+      <button type="button" class="tab" data-view="piscine" data-admin><svg viewBox="0 0 24 24"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg>Piscine</button>
       <button type="button" class="tab" data-view="achats"><svg viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Achats</button>
       <button type="button" class="tab" data-view="produits" data-admin><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>Produits</button>
       <button type="button" class="tab" data-view="stocks" data-admin><svg viewBox="0 0 24 24"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></svg>Stocks</button>
@@ -489,7 +492,7 @@ const SHOPS = [{ id: 'np1', name: 'Nabele Plus 1' }, { id: 'np2', name: 'Nabele 
 const shopName = (id) => (SHOPS.find((x) => x.id === id) || { name: '' }).name;
 // Rôle de démonstration : l'administrateur voit tout ; le caissier est rattaché à Nabele Plus 1.
 const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashier: { name: 'Awa Camara', label: 'Caissier · Nabele Plus 1' } };
-const ADMIN_VIEWS = ['bord', 'produits', 'stocks', 'impression'];
+const ADMIN_VIEWS = ['bord', 'piscine', 'produits', 'stocks', 'impression'];
 const isAdminRole = () => state.role === 'admin';
 const MIN_STOCK = 5;
 const nowTime = () => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -517,6 +520,7 @@ const hadCredit = (s) => creditPart(s) > 0;
 const sumDue = (rows) => rows.reduce((t, s) => t + due(s), 0);
 const payText = (s) => (s.pay === 'other' && s.parts ? s.parts.map((x) => `${PART_LABEL[x.m]} ${fmt(x.a)}`).join(' + ') : payLabel(s.pay));
 const ICONS = {
+  waves: '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
   list: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
@@ -758,6 +762,7 @@ const logoReady = () => (LOGO_IMG.complete && LOGO_IMG.naturalWidth ? Promise.re
 // Dessine le ticket (fond blanc, encre noire) selon les réglages.
 async function ticketCanvas(sale, S = printSettings) {
   if (sale && sale.kind === 'achats') return achatsCanvas(S);
+  if (sale && sale.kind === 'piscine') return piscineCanvas(sale, S);
   const W = S.paper === 80 ? 576 : 384;                 // 8 points par mm (203 dpi)
   const M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8);
   const k = TEXT_SCALE[S.textSize] || 1;
@@ -1233,6 +1238,68 @@ function viewStocks() {
         : '<tr><td colspan="6" style="text-align:center;color:var(--muted-ink)">Aucun mouvement.</td></tr>'}
     </tbody></table></div></div></div>`;
 }
+// Piscine (Nabele Plus 2) : vente à part du restaurant, un ticket par personne,
+// date en très gros caractères.
+const POOL = { journee: { label: 'Journée', price: 50000 }, nuitee: { label: 'Nuitée', price: 70000 } };
+function viewPiscine() {
+  const ps = state.pool, list = ps.sales, valid = list.filter((x) => !x.cancelled);
+  const tot = (f) => valid.filter(f).reduce((n, x) => n + x.q * x.price, 0), ppl = (f) => valid.filter(f).reduce((n, x) => n + x.q, 0);
+  const total = tot(() => true), k = POOL[ps.kind];
+  const tile = (label, a, b = '') => `<div style="background:var(--muted);border-radius:14px;padding:12px"><div style="color:var(--muted-ink);font-size:13px">${label}</div><b style="font-size:20px">${a}</b>${b ? `<div style="font-size:13px">${b}</div>` : ''}</div>`;
+  return `<div class="page">
+    <div class="phead"><div><h1>Piscine</h1><p>Nabele Plus 2 · tickets vendus à part du restaurant, un ticket par personne.</p></div></div>
+    <div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start">
+    <div class="panel pad" style="display:grid;gap:14px">
+      <h2>Vendre des tickets</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${Object.entries(POOL).map(([id, f]) => `<button type="button" class="btn" data-poolkind="${id}" aria-pressed="${ps.kind === id}" style="min-height:104px;flex-direction:column;border-radius:18px;border-width:2px;${ps.kind === id ? 'background:var(--forest);color:#fff;border-color:var(--forest)' : ''}"><span style="font:700 24px var(--serif)">${f.label}</span><span>${money(f.price)}</span></button>`).join('')}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between"><b>Personnes</b><span style="display:flex;align-items:center;gap:10px"><button type="button" class="btn" data-poolq="-1" aria-label="Une personne de moins" style="width:48px;padding:0">${icon('minus')}</button><b style="font-size:30px;min-width:40px;text-align:center">${ps.q}</b><button type="button" class="btn" data-poolq="1" aria-label="Une personne de plus" style="width:48px;padding:0">${icon('plus')}</button></span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${[['cash', 'Espèces'], ['om', 'Orange Money']].map(([m, l]) => `<button type="button" class="btn${ps.pay === m ? ' forest' : ''}" data-poolpay="${m}" aria-pressed="${ps.pay === m}">${l}</button>`).join('')}</div>
+      <button type="button" class="btn green" data-poolsell style="min-height:60px;font-size:17px">${icon('printer')} Encaisser ${money(k.price * ps.q)} et imprimer ${ps.q} ticket${ps.q > 1 ? 's' : ''}</button>
+    </div>
+    <div class="panel pad" style="display:grid;gap:12px">
+      <h2>Aujourd’hui — ${money(total)}</h2>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${tile('Journée', ppl((x) => x.kind === 'journee') + ' pers.', money(tot((x) => x.kind === 'journee')))}${tile('Nuitée', ppl((x) => x.kind === 'nuitee') + ' pers.', money(tot((x) => x.kind === 'nuitee')))}${tile('Espèces', money(tot((x) => x.pay === 'cash')))}${tile('Orange Money', money(tot((x) => x.pay === 'om')))}</div>
+      ${list.length ? `<ul class="achlist">${list.map((x) => `<li><div><b style="font-weight:600${x.cancelled ? ';text-decoration:line-through' : ''}">${POOL[x.kind].label} × ${x.q}</b> — ${money(x.q * x.price)}<small>${x.time} · ${x.no} · ${x.pay === 'om' ? 'Orange Money' : 'Espèces'} · ${esc(x.by)}</small></div><button type="button" class="btn" data-poolreprint="${x.no}">${icon('printer')} Réimprimer</button></li>`).join('')}</ul>` : '<p class="empty2">Aucun ticket vendu aujourd’hui.</p>'}
+    </div></div></div>`;
+}
+async function piscineCanvas(t, S = printSettings) {
+  const W = S.paper === 80 ? 576 : 384, M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8), k = TEXT_SCALE[S.textSize] || 1;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = 2000;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, cv.height); g.fillStyle = '#000'; g.textBaseline = 'top';
+  let y = 4;
+  const font = (px, bold) => { g.font = `${bold || S.bold ? 'bold ' : ''}${Math.round(px * k)}px Arial, Helvetica, sans-serif`; };
+  const center = (s, px, bold) => { font(px, bold); g.textAlign = 'center'; g.fillText(s, W / 2, y, W - 2 * M); y += Math.round(px * k * 1.25); };
+  const pair = (a, b) => { font(20); g.textAlign = 'left'; g.fillText(a, M, y); g.textAlign = 'right'; g.fillText(b, W - M, y); y += Math.round(20 * k * 1.25); };
+  const hr = () => { y += 4; for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2); y += 10; };
+  const now = new Date(), next = new Date(now.getTime() + 86400000);
+  const dd = (d) => d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  center('Nabele Plus 2', 24, true); center('TICKET PISCINE', 30, true); hr();
+  font(40, true); const bh = Math.round(40 * k * 1.35); g.fillRect(M, y, W - 2 * M, bh); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(POOL[t.pool].label.toUpperCase(), W / 2, y + Math.round(bh * 0.15)); g.fillStyle = '#000'; y += bh + 10;
+  center(now.toLocaleDateString('fr-FR', { weekday: 'long' }).toUpperCase(), 28, true);
+  let px = S.paper === 80 ? 110 : 76; g.textAlign = 'center';
+  for (; px > 24; px -= 2) { g.font = `bold ${px}px Arial, Helvetica, sans-serif`; if (g.measureText(dd(now)).width <= W - 2 * M) break; }
+  g.fillText(dd(now), W / 2, y); y += Math.round(px * 1.15);
+  center(t.pool === 'nuitee' ? `Nuit du ${dd(now).slice(0, 5)} au ${dd(next).slice(0, 5)}` : 'Valable ce jour uniquement', 22, t.pool === 'nuitee');
+  hr(); pair('Prix', money(t.price)); pair('Ticket', `${t.no}  (${t.i}/${t.n})`); pair('Heure', t.time); pair('Paiement', t.pay === 'om' ? 'Orange Money' : 'Espèces'); pair('Caissier', t.by); hr();
+  center('À présenter à l’entrée de la piscine', 18); y += 24;
+  const out = document.createElement('canvas'); out.width = W; out.height = y; out.getContext('2d').drawImage(cv, 0, 0); return out;
+}
+async function printPool(sale) {
+  // Un ticket par personne. Navigateur : tous les tickets dans une seule fenêtre d'impression.
+  const tickets = Array.from({ length: sale.q }, (_, j) => ({ kind: 'piscine', pool: sale.kind, price: sale.price, no: sale.no, i: j + 1, n: sale.q, time: sale.time, pay: sale.pay, by: sale.by }));
+  const k = getPrinter(), copies = printSettings.copies; printSettings.copies = 1;
+  try {
+    if (k === 'zcs' || k === 'bt') { for (const t of tickets) await (k === 'zcs' ? printZcs(t) : printBluetooth(t)); return; }
+    const imgs = []; for (const t of tickets) imgs.push((await piscineCanvas(t)).toDataURL('image/png'));
+    const mm = printSettings.paper === 80 ? 72 : 48;
+    document.getElementById('receipt-frame')?.remove();
+    const frame = document.createElement('iframe'); frame.id = 'receipt-frame'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'; document.body.appendChild(frame);
+    const doc = frame.contentWindow.document; doc.open();
+    doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Tickets piscine</title><style>@page { size: ${printSettings.paper}mm auto; margin: 0; } html, body { margin: 0; } img { display: block; width: ${mm}mm; margin: 0 auto; image-rendering: pixelated; page-break-after: always; }</style></head><body>${imgs.map((src) => `<img src="${src}" alt="">`).join('')}</body></html>`);
+    doc.close(); await sleep(300); frame.contentWindow.focus(); frame.contentWindow.print();
+  } finally { printSettings.copies = copies; }
+}
 // Achats à effectuer : la caissière note ce qui manque ; impression ticket ou A4.
 function achatsToBuy() {
   return state.purchases.filter((x) => inShop(x) && x.status === 'pending').sort((a, b) => Number(b.urgent) - Number(a.urgent));
@@ -1425,7 +1492,7 @@ function render() {
   document.querySelectorAll('.tabs [data-view]').forEach((b) => b.toggleAttribute('aria-current', false));
   document.querySelector(`.tabs [data-view="${state.view === 'dossier' ? 'credits' : state.view === 'impression' ? 'bord' : state.view}"]`).setAttribute('aria-current', 'page');
   setNote();
-  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression })[state.view]();
+  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, piscine: viewPiscine, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression })[state.view]();
   document.getElementById('main').innerHTML = html;
   if (state.flash) {
     document.querySelector('.flash')?.remove();
@@ -1471,6 +1538,11 @@ document.addEventListener('click', (e) => {
   }
   else if (d.stock) { state.stockErr = ''; stockDialog(d.stock, d.type); }
   else if (d.prodedit) productDialog(d.prodedit);
+  else if (d.poolkind) { state.pool.kind = d.poolkind; render(); }
+  else if (d.poolq) { state.pool.q = Math.max(1, Math.min(50, state.pool.q + Number(d.poolq))); render(); }
+  else if (d.poolpay) { state.pool.pay = d.poolpay; render(); }
+  else if ('poolsell' in d) { const ps = state.pool, f = POOL[ps.kind]; const sale = { no: 'PS-' + Math.random().toString(16).slice(2, 10).toUpperCase(), kind: ps.kind, q: ps.q, price: f.price, pay: ps.pay, by: USERS[state.role].name, time: nowTime() }; ps.sales.unshift(sale); ps.q = 1; state.flash = `${sale.q} ticket${sale.q > 1 ? 's' : ''} ${f.label} — ${money(sale.q * f.price)}`; render(); printPool(sale); }
+  else if (d.poolreprint) { const sale = state.pool.sales.find((x) => x.no === d.poolreprint); if (sale) printPool(sale); }
   else if (d.buy) { const x = state.purchases.find((y) => y.id === d.buy); Object.assign(x, { status: 'bought', doneBy: USERS[state.role].name, doneTime: nowTime() }); state.flash = `« ${x.label} » coché comme acheté.`; render(); }
   else if (d.unbuy) { const x = state.purchases.find((y) => y.id === d.unbuy); x.status = 'pending'; render(); }
   else if ('achTicket' in d) printWith({ kind: 'achats', no: 'Achats à effectuer' });
@@ -1617,6 +1689,11 @@ function seedTime(i, n) {
     const sale = recordSale(items.map(([id, q]) => ({ id, q })), ['cash', 'om', 'credit'][i], 30 + i, seedTime(i, 3));
     if (sale.pay === 'credit') { const c = openDossier('Aïssatou Camara', '+224 624 00 00 04'); c.since = '15 novembre'; sale.customerId = c.id; sale.customer = c.name; sale.phone = c.phone; }
   });
+// Piscine : deux ventes d'exemple.
+state.pool = { kind: 'journee', q: 1, pay: 'cash', sales: [
+  { no: 'PS-7C1E04B2', kind: 'nuitee', q: 2, price: 70000, pay: 'om', by: 'Ibrahima Barry', time: '10:20' },
+  { no: 'PS-19A3F6D0', kind: 'journee', q: 3, price: 50000, pay: 'cash', by: 'Ibrahima Barry', time: '09:05' },
+] };
 // Achats à effectuer d'exemple.
 state.purchases = [
   { id: 'a1', shop: 'np1', label: 'Gaz butane', qty: '2 bouteilles', urgent: true, status: 'pending', by: 'Awa Camara', time: '08:05' },
@@ -1807,7 +1884,7 @@ function showCustomerDisplay() {
   document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
 }
 
-const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'achats', 'produits', 'stocks', 'impression'];
+const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'piscine', 'achats', 'produits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
 // Anciens tickets (demo.html#v=…) : on ouvre la page du reçu seule.

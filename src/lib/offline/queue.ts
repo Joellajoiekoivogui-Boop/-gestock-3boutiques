@@ -13,7 +13,14 @@ export type QueuedSale = {
 export type QueuedExpense = { kind: 'expense'; payload: { label: string; amount: number } };
 export type QueuedPurchase = { kind: 'purchase'; payload: { label: string; quantity: string | null; note: string | null; urgent?: boolean } };
 
-export type QueueItem = (QueuedSale | QueuedExpense | QueuedPurchase) & {
+export type QueuedPool = {
+  kind: 'pool';
+  payload: { kind: 'journee' | 'nuitee'; quantity: number; payment: 'cash' | 'orange_money' };
+  /** Pour l'affichage (le prix est recalculé par la base). */
+  info: { label: string; unitPrice: number };
+};
+
+export type QueueItem = (QueuedSale | QueuedExpense | QueuedPurchase | QueuedPool) & {
   key: string;
   userId: string;
   createdAt: string;
@@ -130,7 +137,7 @@ export function readLastTicket<T>(): T | null {
   }
 }
 
-export type NewQueueItem = (QueuedSale | QueuedExpense | QueuedPurchase) & { key: string; userId: string; createdAt?: string };
+export type NewQueueItem = (QueuedSale | QueuedExpense | QueuedPurchase | QueuedPool) & { key: string; userId: string; createdAt?: string };
 
 export function enqueue(item: NewQueueItem): QueueItem {
   const full = { createdAt: new Date().toISOString(), ...item, tries: 0, error: null } as QueueItem;

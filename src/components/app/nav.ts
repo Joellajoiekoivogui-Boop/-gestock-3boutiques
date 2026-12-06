@@ -16,14 +16,16 @@ import {
   ShoppingCart,
   Users,
   UtensilsCrossed,
+  Waves,
 } from 'lucide-react';
 import type { ProfileRow } from '@/lib/database.types';
 import { can, isAdmin } from '@/lib/permissions';
+import { POOL_SHOP_ID } from '@/lib/pool';
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 export type NavSection = { title: string; items: NavItem[] };
 
-type ProfileLike = Pick<ProfileRow, 'role' | 'permissions' | 'is_active'>;
+type ProfileLike = Pick<ProfileRow, 'role' | 'permissions' | 'is_active'> & { shop_id?: string | null };
 
 // La navigation n'est qu'un confort : chaque page et chaque action revérifie
 // les droits côté serveur, et la base applique RLS.
@@ -48,6 +50,8 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
     if (show('depenses')) items.push({ href: '/pos/depenses', label: 'Dépenses', icon: ShoppingBasket });
     if (show('achats')) items.push({ href: '/pos/achats', label: 'Achats à effectuer', icon: ListChecks });
     if (show('cloture')) items.push({ href: '/pos/cloture', label: 'Clôture de caisse', icon: Lock });
+    // Tickets de piscine : seulement les caissiers de Nabele Plus 2.
+    if (profile.shop_id === POOL_SHOP_ID) items.push({ href: '/pos/piscine', label: 'Piscine', icon: Waves });
     return [{ title: 'Vente', items }];
   }
 
@@ -59,6 +63,7 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
   }
   vente.push({ href: '/credits', label: 'Crédits', icon: NotebookPen });
   vente.push({ href: '/pos/achats', label: 'Achats à effectuer', icon: ListChecks });
+  vente.push({ href: '/pos/piscine', label: 'Piscine', icon: Waves });
 
   if (admin) {
     sections.push({ title: 'Pilotage', items: [{ href: '/admin/dashboard', label: 'Tableau de bord', icon: LayoutDashboard }] });
@@ -90,7 +95,7 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
 // Barre du haut : les onglets du travail quotidien, le reste sous « Gestion ».
 // « Produits » en accès direct : renommer, changer le prix, ajouter la photo.
 const PRIMARY_HREFS = ['/pos', '/pos/sales', '/admin/sales', '/credits', '/admin/products', '/admin/dashboard'];
-const CASHIER_PRIMARY = ['/pos', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture'];
+const CASHIER_PRIMARY = ['/pos', '/pos/piscine', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture'];
 const SHORT_LABELS: Record<string, string> = {
   '/pos/sales': 'Mes ventes',
   '/admin/sales': 'Ventes',

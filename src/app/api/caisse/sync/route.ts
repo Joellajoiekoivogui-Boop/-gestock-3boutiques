@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 
 const bodySchema = z.object({
   key: z.uuid(),
-  kind: z.enum(['sale', 'expense', 'purchase']),
+  kind: z.enum(['sale', 'expense', 'purchase', 'pool']),
   payload: z.unknown(),
   createdAt: z.iso.datetime({ offset: true }).optional(),
 });
@@ -28,6 +28,12 @@ const purchaseSchema = z.object({
   quantity: z.string().trim().max(40).nullish(),
   note: z.string().trim().max(200).nullish(),
   urgent: z.boolean().optional(),
+});
+
+const poolSchema = z.object({
+  kind: z.enum(['journee', 'nuitee']),
+  quantity: z.number().int().min(1).max(50),
+  payment: z.enum(['cash', 'orange_money']),
 });
 
 type Answer = { ok: true } | { ok: false; error: string; retry: boolean };
@@ -76,6 +82,24 @@ export async function POST(request: Request) {
     revalidatePath('/pos/depenses');
     revalidatePath('/pos/sales');
     revalidatePath('/admin/dashboard');
+    return answer({ ok: true });
+  }
+
+  if (body.kind === 'pool') {
+    const pool = poolSchema.safeParse(body.payload);
+    if (!pool.success) return answer({ ok: false, error: 'Ticket de piscine invalide.', retry: false });
+    const { error } = await supabase.rpc('add_pool_sale', {
+      p_client_key: body.key,
+      p_kind: pool.data.kind,
+      p_quantity: pool.data.quantity,
+      p_payment_method: pool.data.payment,
+      p_sold_at: body.createdAt ?? null,
+    });
+    if (error) {
+      const retry = missingFunction(error) || isNetworkError(error);
+      return answer({ ok: false, error: missingFunction(error) ? 'La vente des tickets de piscine n’est pas encore activée.' : toUserMessage(error), retry });
+    }
+    revalidatePath('/pos/piscine');
     return answer({ ok: true });
   }
 

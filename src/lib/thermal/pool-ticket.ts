@@ -1,0 +1,141 @@
+// Ticket de piscine (un par personne) : formule et DATE en très gros caractères,
+// pour un contrôle d'un coup d'œil à l'entrée de la piscine.
+import { formatMoney, plainText } from '@/lib/format';
+import type { PrintSettings } from './settings';
+import { logoReady } from './ticket';
+
+export type PoolTicket = {
+  shopName: string;
+  label: string; // Journée / Nuitée
+  kind: 'journee' | 'nuitee';
+  unitPrice: number;
+  currency: string;
+  /** Jour de validité, AAAA-MM-JJ. */
+  day: string;
+  time: string;
+  number: string;
+  index: number;
+  count: number;
+  cashier: string;
+  payment: string;
+};
+
+const DARKNESS = { clair: 110, normal: 150, fonce: 190 } as const;
+const TEXT_SCALE = { petit: 0.85, normal: 1, grand: 1.2 } as const;
+
+/** « 06/12/2026 » et « samedi » à partir d'AAAA-MM-JJ (sans décalage horaire). */
+export function poolDateParts(day: string): { short: string; weekday: string; next: string } {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d, 12));
+  const fmt = (dt: Date) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(dt);
+  return {
+    short: fmt(date),
+    weekday: new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', weekday: 'long' }).format(date),
+    next: fmt(new Date(date.getTime() + 86400000)),
+  };
+}
+
+export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise<HTMLCanvasElement> {
+  const W = S.paper === 80 ? 576 : 384;
+  const M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8);
+  const k = TEXT_SCALE[S.textSize] ?? 1;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = 3000;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, W, cv.height);
+  g.fillStyle = '#000';
+  g.textBaseline = 'top';
+  let y = 4;
+  const font = (px: number, bold?: boolean) => {
+    g.font = `${bold || S.bold ? 'bold ' : ''}${Math.round(px * k)}px Arial, Helvetica, sans-serif`;
+  };
+  const step = (px: number) => Math.round(px * k * 1.25);
+  const center = (text: string, px: number, bold?: boolean) => {
+    font(px, bold);
+    g.textAlign = 'center';
+    g.fillText(plainText(text), W / 2, y, W - 2 * M);
+    y += step(px);
+  };
+  // Texte le plus gros possible qui tient dans la largeur (la date).
+  const big = (text: string, maxPx: number) => {
+    let px = maxPx;
+    g.textAlign = 'center';
+    for (; px > 24; px -= 2) {
+      g.font = `bold ${px}px Arial, Helvetica, sans-serif`;
+      if (g.measureText(text).width <= W - 2 * M) break;
+    }
+    g.fillText(text, W / 2, y);
+    y += Math.round(px * 1.15);
+  };
+  const pair = (a: string, b: string) => {
+    font(20);
+    g.textAlign = 'left';
+    g.fillText(plainText(a), M, y);
+    g.textAlign = 'right';
+    g.fillText(plainText(b), W - M, y);
+    y += step(20);
+  };
+  const hr = () => {
+    y += 4;
+    for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2);
+    y += 10;
+  };
+
+  if (S.logo) {
+    const img = await logoReady();
+    if (img) {
+      g.imageSmoothingEnabled = false;
+      const lw = Math.min(img.naturalWidth, W);
+      const lh = Math.round((img.naturalHeight * lw) / img.naturalWidth);
+      g.drawImage(img, Math.round((W - lw) / 2), y, lw, lh);
+      g.imageSmoothingEnabled = true;
+      y += lh + 6;
+    }
+  }
+  center(t.shopName, 24, true);
+  center('TICKET PISCINE', 30, true);
+  hr();
+  // Formule en blanc sur noir.
+  font(40, true);
+  const bandH = Math.round(40 * k * 1.35);
+  g.fillRect(M, y, W - 2 * M, bandH);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.fillText(plainText(t.label.toUpperCase()), W / 2, y + Math.round(bandH * 0.15), W - 2 * M - 8);
+  g.fillStyle = '#000';
+  y += bandH + 10;
+  const d = poolDateParts(t.day);
+  center(d.weekday.toUpperCase(), 28, true);
+  big(d.short, S.paper === 80 ? 110 : 76);
+  if (t.kind === 'nuitee') center(`Nuit du ${d.short.slice(0, 5)} au ${d.next.slice(0, 5)}`, 22, true);
+  else center('Valable ce jour uniquement', 20);
+  hr();
+  pair('Prix', formatMoney(t.unitPrice, t.currency));
+  pair('Ticket', `${t.number}  (${t.index}/${t.count})`);
+  pair('Heure', t.time);
+  pair('Paiement', t.payment);
+  pair('Caissier', t.cashier);
+  hr();
+  center('À présenter à l’entrée de la piscine', 18);
+  y += Math.round(Math.max(0, Math.min(40, S.feed)) * 8);
+
+  const out = document.createElement('canvas');
+  out.width = W;
+  out.height = Math.min(cv.height, Math.ceil(y / 24) * 24);
+  const o = out.getContext('2d')!;
+  o.fillStyle = '#fff';
+  o.fillRect(0, 0, W, out.height);
+  o.drawImage(cv, 0, 0);
+  const th = DARKNESS[S.darkness] ?? 150;
+  const img = o.getImageData(0, 0, W, out.height);
+  const px = img.data;
+  for (let i = 0; i < px.length; i += 4) {
+    const v = (px[i] ?? 255) * 0.3 + (px[i + 1] ?? 255) * 0.59 + (px[i + 2] ?? 255) * 0.11 < th ? 0 : 255;
+    px[i] = px[i + 1] = px[i + 2] = v;
+    px[i + 3] = 255;
+  }
+  o.putImageData(img, 0, 0);
+  return out;
+}

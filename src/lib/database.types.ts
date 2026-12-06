@@ -153,6 +153,29 @@ export type PurchaseRequestRow = {
   urgent?: boolean;
 };
 
+export type PoolPriceRow = { kind: 'journee' | 'nuitee'; label: string; price: number; updated_at: string };
+
+export type PoolSaleRow = {
+  id: string;
+  client_key: string;
+  ticket_number: string;
+  shop_id: string;
+  business_date: string;
+  kind: 'journee' | 'nuitee';
+  label: string;
+  unit_price: number;
+  quantity: number;
+  total: number;
+  payment_method: 'cash' | 'orange_money';
+  user_id: string;
+  user_name: string;
+  sold_at: string;
+  created_at: string;
+  cancelled_at: string | null;
+  cancelled_by_name: string | null;
+  cancel_reason: string | null;
+};
+
 export type CashClosingRow = {
   id: string;
   client_key: string;
@@ -294,6 +317,8 @@ export type Database = {
       expenses: Table<ExpenseRow, never, never>;
       purchase_requests: Table<PurchaseRequestRow, never, never>;
       cash_closings: Table<CashClosingRow, never, never>;
+      pool_prices: Table<PoolPriceRow, never, { price?: number; label?: string; updated_at?: string }>;
+      pool_sales: Table<PoolSaleRow, never, never>;
       product_barcodes: Table<ProductBarcodeRow, { code: string; product_id: string; shop_id?: string }, never>;
       cashier_screens: Table<CashierScreensRow, { user_id: string; screens: CashierScreen[]; updated_at?: string }, { screens?: CashierScreen[]; updated_at?: string }>;
       product_costs: Table<{ product_id: string; cost_price: number; updated_by: string | null; updated_at: string }, never, never>;
@@ -386,6 +411,11 @@ export type Database = {
         Returns: string;
       };
       cash_closing_preview: { Args: Record<string, never>; Returns: Json };
+      add_pool_sale: {
+        Args: { p_client_key: string; p_kind: string; p_quantity: number; p_payment_method: string; p_sold_at?: string | null };
+        Returns: Json;
+      };
+      cancel_pool_sale: { Args: { p_id: string; p_reason: string }; Returns: undefined };
       add_cash_closing: {
         Args: { p_client_key: string; p_opening_float: number; p_counted: number; p_note?: string | null };
         Returns: string;

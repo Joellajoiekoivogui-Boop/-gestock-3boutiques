@@ -1,9 +1,9 @@
 // Service worker de la caisse : garde sur l'appareil les pages de la caisse
-// (/pos, dépenses, achats) et leurs fichiers, pour qu'elles s'ouvrent sans internet.
+// (/pos, dépenses, achats, piscine) et leurs fichiers, pour qu'elles s'ouvrent sans internet.
 // Les données (ventes, dépenses, achats) notées hors connexion sont gardées par
 // la page elle-même et envoyées dès le retour de la connexion.
-const VERSION = 'caisse-v1';
-const PAGES = ['/pos', '/pos/depenses', '/pos/achats'];
+const VERSION = 'caisse-v2';
+const PAGES = ['/pos', '/pos/depenses', '/pos/achats', '/pos/piscine'];
 const ASSETS = ['/receipt-logo-thermal.png', '/demo-logo.jpg', '/logo-massagui.jpg', '/logo-mark.png'];
 
 self.addEventListener('install', () => self.skipWaiting());

@@ -137,7 +137,7 @@ async function btWrite(c: BtChar, parts: Part[], S: PrintSettings, onProgress?: 
 }
 
 // ───────── Ticket image par la fenêtre d'impression du navigateur ─────────
-async function printImage(cv: HTMLCanvasElement, S: PrintSettings) {
+async function printImage(cv: HTMLCanvasElement | HTMLCanvasElement[], S: PrintSettings) {
   const mm = S.paper === 80 ? 72 : 48;
   document.getElementById('thermal-frame')?.remove();
   const frame = document.createElement('iframe');
@@ -146,8 +146,11 @@ async function printImage(cv: HTMLCanvasElement, S: PrintSettings) {
   frame.tabIndex = -1;
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(frame);
-  const src = cv.toDataURL('image/png');
-  const copies = Array.from({ length: Math.max(1, Math.min(5, S.copies)) }, () => `<img src="${src}" alt="">`).join('');
+  // Plusieurs tickets (un par personne) : une seule fenêtre d'impression.
+  const images = (Array.isArray(cv) ? cv : [cv]).map((c) => c.toDataURL('image/png'));
+  const copies = images
+    .flatMap((src) => Array.from({ length: Math.max(1, Math.min(5, S.copies)) }, () => `<img src="${src}" alt="">`))
+    .join('');
   const doc = frame.contentWindow!.document;
   doc.open();
   doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu</title><style>
@@ -195,6 +198,16 @@ export async function printCanvas(cv: HTMLCanvasElement, S: PrintSettings, onPro
     return;
   }
   return printImage(cv, S);
+}
+
+/**
+ * Plusieurs tickets à la suite (ex. un ticket de piscine par personne) :
+ * une seule fenêtre d'impression par le navigateur ; le tiroir ne s'ouvre qu'une fois.
+ */
+export async function printCanvases(list: HTMLCanvasElement[], S: PrintSettings) {
+  if (list.length === 0) return;
+  if (S.printer !== 'zcs' && S.printer !== 'bt') return printImage(list, S);
+  for (let i = 0; i < list.length; i++) await printCanvas(list[i]!, i === 0 ? S : { ...S, drawer: false });
 }
 
 /** Imprime le ticket avec l'imprimante choisie (sauf « page », géré par la page du reçu). */

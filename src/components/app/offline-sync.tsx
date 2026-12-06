@@ -79,11 +79,12 @@ export function useLastTicket<T>(): T | null {
   }, [raw]);
 }
 
-const KIND = { sale: 'Vente', expense: 'Dépense', purchase: 'Achat à effectuer' } as const;
+const KIND = { sale: 'Vente', expense: 'Dépense', purchase: 'Achat à effectuer', pool: 'Ticket piscine' } as const;
 
 function describe(item: QueueItem, currency: string) {
   if (item.kind === 'sale') return `${KIND.sale} ${item.info.number} — ${formatMoney(item.info.total, currency)}`;
   if (item.kind === 'expense') return `${KIND.expense} : ${item.payload.label} — ${formatMoney(item.payload.amount, currency)}`;
+  if (item.kind === 'pool') return `${KIND.pool} ${item.info.label} × ${item.payload.quantity} — ${formatMoney(item.info.unitPrice * item.payload.quantity, currency)}`;
   return `${KIND.purchase} : ${item.payload.label}${item.payload.quantity ? ` (${item.payload.quantity})` : ''}`;
 }
 

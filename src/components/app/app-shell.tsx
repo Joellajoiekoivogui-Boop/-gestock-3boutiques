@@ -21,7 +21,7 @@ import { ROLE_LABELS } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 
 type ShellProps = {
-  profile: Pick<ProfileRow, 'full_name' | 'email' | 'role' | 'permissions' | 'is_active'>;
+  profile: Pick<ProfileRow, 'full_name' | 'email' | 'role' | 'permissions' | 'is_active' | 'shop_id'>;
   brand: { name: string; logoUrl: string | null };
   /** Boutiques : choix pour l'administrateur, nom de sa boutique pour le caissier. */
   shop?: { choices: { id: string; name: string }[]; currentId: string | null; label: string | null };
