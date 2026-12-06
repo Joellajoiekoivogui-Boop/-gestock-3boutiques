@@ -232,6 +232,8 @@ td .sub { display: none; color: var(--muted-ink); font-size: 13px; }
 @media (max-width: 767px) { .expenses form { grid-template-columns: 1fr; } .chooser .opts { grid-template-columns: 1fr; } }
 /* Rôle de démonstration, stocks, impression */
 .shopbar .sep { flex: 1; min-width: 12px; }
+.shopbar .rs { display: none; }
+@media (max-width: 600px) { .shopbar .rl { display: none; } .shopbar .rs { display: inline; } .shopbar button[data-role] { padding: 0 12px; } }
 .shopbar button.cdbtn { display: flex; align-items: center; gap: 6px; border: 1px solid #5fd3f3; color: #5fd3f3; position: sticky; left: 0; z-index: 1; background: var(--forest); box-shadow: -16px 0 0 var(--forest); }
 .shopbar button.cdbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .shopbar .fixed { flex: none; font-size: 14px; font-weight: 700; white-space: nowrap; }
@@ -493,7 +495,10 @@ const PRODUCTS = [
 const SHOPS = [{ id: 'np1', name: 'Nabele Plus 1' }, { id: 'np2', name: 'Nabele Plus 2' }];
 const shopName = (id) => (SHOPS.find((x) => x.id === id) || { name: '' }).name;
 // Rôle de démonstration : l'administrateur voit tout ; le caissier est rattaché à Nabele Plus 1.
-const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashier: { name: 'Awa Camara', label: 'Caissier · Nabele Plus 1' } };
+const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashier: { name: 'Awa Camara', label: 'Caissier · Nabele Plus 1' }, cashier2: { name: 'Fatoumata Bah', label: 'Caissier · Nabele Plus 2 (piscine)' } };
+// Boutique de chaque caissière ; celle de Nabele Plus 2 vend aussi les tickets de piscine.
+const CASHIER_SHOP = { cashier: 'np1', cashier2: 'np2' };
+const canPool = () => state.role === 'admin' || state.role === 'cashier2';
 const ADMIN_VIEWS = ['bord', 'piscine', 'produits', 'stocks', 'impression'];
 const isAdminRole = () => state.role === 'admin';
 const MIN_STOCK = 5;
@@ -1476,14 +1481,14 @@ function renderBottom() {
   const admin = isAdminRole();
   // Administrateur : Piscine en accès direct ; Produits et Stocks dans « Plus ».
   const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits'], ['piscine', 'waves', 'Piscine']] : [['ventes', 'receipt', 'Ventes'], ['achats', 'list', 'Achats']];
-  const right = admin ? [['bord', 'board', 'Tableau'], ['achats', 'list', 'Achats']] : [['credits', 'note', 'Crédits']];
+  const right = admin ? [['bord', 'board', 'Tableau'], ['achats', 'list', 'Achats']] : canPool() ? [['credits', 'note', 'Crédits'], ['piscine', 'waves', 'Piscine']] : [['credits', 'note', 'Crédits']];
   const spacer = '<span style="flex:1" aria-hidden="true"></span>';
   const btn = ([v, ic, label]) => `<button type="button" data-view="${v}" ${state.view === v ? 'aria-current="page"' : ''}>${icon(ic)}${label}</button>`;
   const center = state.view === 'caisse'
     ? `<button type="button" class="round" data-cart-toggle aria-label="Panier (${cartCount()})">${icon('bag')}Panier${cartCount() ? `<span class="count">${cartCount()}</span>` : ''}</button>`
     : `<button type="button" class="round" data-view="caisse" aria-label="Ouvrir la caisse">${icon('bag')}Caisse</button>`;
   document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('')
-    + (admin ? `<button type="button" data-more ${['produits', 'stocks'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : spacer);
+    + (admin ? `<button type="button" data-more ${['produits', 'stocks'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : canPool() ? '' : spacer);
 }
 function moreMenu() {
   const item = ([v, ic, label]) => `<button type="button" class="btn" data-view="${v}" style="justify-content:flex-start;width:100%">${icon(ic)} ${label}</button>`;
@@ -1495,8 +1500,8 @@ function moreMenu() {
 
 function renderShopbar() {
   const opts = [{ id: 'all', name: 'Toutes les boutiques' }, ...SHOPS];
-  const roles = `<span class="sep"></span><span class="lbl">Voir comme</span><span role="group" aria-label="Voir la démo comme" style="display:flex;gap:4px">${[['admin', 'Administrateur'], ['cashier', 'Caissier']]
-    .map(([r, l]) => `<button type="button" data-role="${r}" aria-pressed="${state.role === r}">${l}</button>`).join('')}</span>`;
+  const roles = `<span class="sep"></span><span class="lbl">Voir comme</span><span role="group" aria-label="Voir la démo comme" style="display:flex;gap:4px">${[['admin', 'Administrateur', 'Admin'], ['cashier', 'Caissier NP1', 'Caisse 1'], ['cashier2', 'Caissier NP2', 'Caisse 2']]
+    .map(([r, l, c]) => `<button type="button" data-role="${r}" aria-pressed="${state.role === r}" aria-label="${l}"><span class="rl">${l}</span><span class="rs">${c}</span></button>`).join('')}</span>`;
   const cd = `<button type="button" class="cdbtn" data-display title="Afficher le panier sur l’écran du client">${icon('monitor')} Écran client</button>`;
   document.getElementById('shopbar').innerHTML = isAdminRole()
     ? `<div class="in">${cd}<span class="lbl">${icon('store')} Boutique</span><span role="group" aria-label="Boutique affichée" style="display:flex;gap:4px">${opts
@@ -1508,9 +1513,9 @@ function renderShopbar() {
 }
 function render() {
   // Page réservée à l'administrateur : le caissier est renvoyé à la caisse.
-  if (!isAdminRole() && ADMIN_VIEWS.includes(state.view)) { state.view = 'caisse'; state.flash = 'Cette page est réservée à l’administrateur.'; }
+  if (!isAdminRole() && ADMIN_VIEWS.includes(state.view) && !(state.view === 'piscine' && canPool())) { state.view = 'caisse'; state.flash = 'Cette page est réservée à l’administrateur.'; }
   renderShopbar();
-  document.querySelectorAll('.tabs [data-admin]').forEach((b) => { b.hidden = !isAdminRole(); });
+  document.querySelectorAll('.tabs [data-admin]').forEach((b) => { b.hidden = !isAdminRole() && !(b.dataset.view === 'piscine' && canPool()); });
   const active = document.activeElement && ['search', 'q'].includes(document.activeElement.id) ? document.activeElement.id : null;
   const pos = active ? document.activeElement.selectionStart : null;
   document.querySelectorAll('.tabs [data-view]').forEach((b) => b.toggleAttribute('aria-current', false));
@@ -1557,7 +1562,7 @@ document.addEventListener('click', (e) => {
   else if (d.receipt) printReceipt(d.receipt);
   else if (d.role) {
     if (d.role === state.role) return;
-    if (d.role === 'cashier') { state.adminShop = state.shop; state.shop = 'np1'; } else state.shop = state.adminShop;
+    if (CASHIER_SHOP[d.role]) { if (state.role === 'admin') state.adminShop = state.shop; state.shop = CASHIER_SHOP[d.role]; } else state.shop = state.adminShop;
     state.role = d.role; state.cart = []; state.expErr = {}; render();
   }
   else if (d.stock) { state.stockErr = ''; stockDialog(d.stock, d.type); }
@@ -1911,6 +1916,9 @@ function showCustomerDisplay() {
 
 const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'piscine', 'achats', 'produits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
+// Lien direct côté caissière : demo.html?role=caissiere (Nabele Plus 1) ou ?role=caissiere2 (Nabele Plus 2, piscine).
+{ const r = { caissiere: 'cashier', caissier: 'cashier', caissiere2: 'cashier2', caissier2: 'cashier2' }[(new URLSearchParams(location.search).get('role') || '').toLowerCase()];
+  if (r) { state.adminShop = state.shop; state.role = r; state.shop = CASHIER_SHOP[r]; } }
 if (VIEWS.includes(start)) state.view = start;
 // Anciens tickets (demo.html#v=…) : on ouvre la page du reçu seule.
 if (start.startsWith('v=')) location.replace('recu.html?v=' + start.slice(2));
