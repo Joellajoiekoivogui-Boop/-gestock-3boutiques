@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, CloudOff, Loader2, Plus, RotateCcw, X } from 'lucide-react';
+import { Boxes, Check, CloudOff, Loader2, Plus, RotateCcw, TriangleAlert, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
@@ -8,13 +8,17 @@ import { useOnline, useQueue } from '@/components/app/offline-sync';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { PurchaseRequestRow } from '@/lib/database.types';
 import { enqueue } from '@/lib/offline/queue';
-import { setPurchaseStatusAction } from './actions';
+import { restockPurchaseAction, setPurchaseStatusAction } from './actions';
 
 type Row = Omit<PurchaseRequestRow, 'created_by'>;
+type Product = { id: string; name: string; shop_id: string };
 
 export function PurchaseList({
   userId,
@@ -24,6 +28,7 @@ export function PurchaseList({
   open,
   done,
   shopNames,
+  products = [],
 }: {
   userId: string;
   timeZone: string;
@@ -32,6 +37,8 @@ export function PurchaseList({
   open: Row[];
   done: Row[];
   shopNames: Record<string, string> | null;
+  /** Administrateur : produits suivis en stock. */
+  products?: Product[];
 }) {
   const router = useRouter();
   const online = useOnline();
@@ -39,6 +46,10 @@ export function PurchaseList({
   const [label, setLabel] = useState('');
   const [quantity, setQuantity] = useState('');
   const [note, setNote] = useState('');
+  const [urgent, setUrgent] = useState(false);
+  const [restock, setRestock] = useState<Row | null>(null);
+  const [restockProduct, setRestockProduct] = useState('');
+  const [restockQty, setRestockQty] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
@@ -61,12 +72,39 @@ export function PurchaseList({
       key: crypto.randomUUID(),
       userId,
       kind: 'purchase',
-      payload: { label: text, quantity: quantity.trim() || null, note: note.trim() || null },
+      payload: { label: text, quantity: quantity.trim() || null, note: note.trim() || null, urgent },
     });
     toast.success(navigator.onLine ? 'Achat ajouté à la liste.' : 'Achat gardé sur l’appareil : il partira au retour d’internet.');
     setLabel('');
     setQuantity('');
     setNote('');
+    setUrgent(false);
+  }
+
+  function confirmRestock() {
+    if (!restock) return;
+    const qty = Number(restockQty);
+    if (!restockProduct || !Number.isInteger(qty) || qty < 1) {
+      toast.error('Choisissez le produit et une quantité (nombre entier).');
+      return;
+    }
+    const id = restock.id;
+    setBusyId(id);
+    startTransition(async () => {
+      try {
+        const r = await restockPurchaseAction(id, restockProduct, qty);
+        if (!r.ok) toast.error(r.error);
+        else {
+          toast.success('Stock mis à jour et achat coché.');
+          setRestock(null);
+          router.refresh();
+        }
+      } catch {
+        toast.error('Connexion perdue. Réessayez.');
+      } finally {
+        setBusyId(null);
+      }
+    });
   }
 
   function setStatus(id: string, status: 'pending' | 'bought' | 'cancelled') {
@@ -115,6 +153,9 @@ export function PurchaseList({
                 </Label>
                 <Input id="pr-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Ex. : urgent, marque…" />
               </div>
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <Checkbox checked={urgent} onCheckedChange={(v) => setUrgent(v === true)} /> Urgent (l’administrateur est prévenu)
+              </label>
               <Button type="submit" size="lg">
                 <Plus aria-hidden /> Ajouter à la liste
               </Button>
@@ -148,6 +189,7 @@ export function PurchaseList({
                 {pending.map((p) => (
                   <li key={p.key} className="py-2">
                     <p className="font-semibold">
+                      {p.urgent && <Badge variant="destructive" className="mr-2">Urgent</Badge>}
                       {p.label}
                       {p.quantity && <span className="font-normal"> — {p.quantity}</span>}
                     </p>
@@ -158,9 +200,14 @@ export function PurchaseList({
                   </li>
                 ))}
                 {open.map((r) => (
-                  <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <li key={r.id} className={`flex flex-wrap items-center gap-2 py-2 ${r.urgent ? 'rounded-lg bg-red-50 px-2' : ''}`}>
                     <div className="min-w-48 flex-1">
                       <p className="font-semibold">
+                        {r.urgent && (
+                          <Badge variant="destructive" className="mr-2">
+                            <TriangleAlert aria-hidden /> Urgent
+                          </Badge>
+                        )}
                         {r.label}
                         {r.quantity && <span className="font-normal"> — {r.quantity}</span>}
                       </p>
@@ -173,6 +220,20 @@ export function PurchaseList({
                     <Button size="sm" onClick={() => setStatus(r.id, 'bought')} disabled={busyId === r.id}>
                       {busyId === r.id ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />} Acheté
                     </Button>
+                    {products.some((p) => p.shop_id === r.shop_id) && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setRestock(r);
+                          setRestockProduct('');
+                          setRestockQty(String(parseInt(r.quantity ?? '', 10) || ''));
+                        }}
+                        disabled={busyId === r.id}
+                      >
+                        <Boxes aria-hidden /> Acheté → stock
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" onClick={() => setStatus(r.id, 'cancelled')} disabled={busyId === r.id} aria-label={`Annuler « ${r.label} »`}>
                       <X aria-hidden /> Annuler
                     </Button>
@@ -212,6 +273,43 @@ export function PurchaseList({
           </Card>
         )}
       </div>
+      <Dialog open={!!restock} onOpenChange={(o) => !o && setRestock(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Remettre en stock</DialogTitle>
+            <DialogDescription>
+              « {restock?.label} » : choisissez le produit reçu et la quantité. Le stock augmente et l’achat est coché « acheté ».
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="rs-product">Produit</Label>
+              <NativeSelect id="rs-product" value={restockProduct} onChange={(e) => setRestockProduct(e.target.value)}>
+                <option value="">— Choisir —</option>
+                {products
+                  .filter((p) => p.shop_id === restock?.shop_id)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </NativeSelect>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="rs-qty">Quantité reçue</Label>
+              <Input id="rs-qty" inputMode="numeric" value={restockQty} onChange={(e) => setRestockQty(e.target.value.replace(/\D/g, ''))} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRestock(null)}>
+              Annuler
+            </Button>
+            <Button onClick={confirmRestock} disabled={!!busyId}>
+              {busyId ? <Loader2 className="animate-spin" aria-hidden /> : <Boxes aria-hidden />} Mettre en stock
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

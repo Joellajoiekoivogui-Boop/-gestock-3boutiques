@@ -25,6 +25,10 @@ type ShellProps = {
   brand: { name: string; logoUrl: string | null };
   /** Boutiques : choix pour l'administrateur, nom de sa boutique pour le caissier. */
   shop?: { choices: { id: string; name: string }[]; currentId: string | null; label: string | null };
+  /** Écrans visibles du caissier (null : tous). */
+  screens?: string[] | null;
+  /** Achats urgents à faire (pastille pour l'administrateur). */
+  urgentCount?: number;
   children: React.ReactNode;
 };
 
@@ -91,11 +95,16 @@ function BottomTab({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
-export function AppShell({ profile, brand, shop, children }: ShellProps) {
+export function AppShell({ profile, brand, shop, screens, urgentCount = 0, children }: ShellProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
-  const { primary, manage } = navLayout(profile);
+  const layout = navLayout(profile, screens);
+  // Achats urgents en attente : signalés sur l'onglet (administrateur).
+  const mark = (items: NavItem[]) =>
+    urgentCount > 0 ? items.map((i) => (i.href === '/pos/achats' ? { ...i, label: `${i.label} (${urgentCount} urgent${urgentCount > 1 ? 's' : ''})` } : i)) : items;
+  const primary = mark(layout.primary);
+  const manage = mark(layout.manage);
   const name = profile.full_name || profile.email;
   const role = ROLE_LABELS[profile.role];
   const manageActive = manage.find((item) => isActive(pathname, item.href));

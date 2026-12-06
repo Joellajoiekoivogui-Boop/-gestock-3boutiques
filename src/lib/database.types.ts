@@ -150,7 +150,29 @@ export type PurchaseRequestRow = {
   created_at: string;
   done_at: string | null;
   done_by_name: string | null;
+  urgent?: boolean;
 };
+
+export type CashClosingRow = {
+  id: string;
+  client_key: string;
+  shop_id: string;
+  business_date: string;
+  user_id: string;
+  user_name: string;
+  opening_float: number;
+  cash_sales: number;
+  credit_settled_cash: number;
+  expenses: number;
+  expected: number;
+  counted: number;
+  difference: number;
+  note: string | null;
+  created_at: string;
+};
+
+export type CashierScreen = 'journee' | 'depenses' | 'achats' | 'cloture';
+export type CashierScreensRow = { user_id: string; screens: CashierScreen[]; updated_at: string };
 
 export type ExpenseRow = {
   id: string;
@@ -269,6 +291,8 @@ export type Database = {
       sales: Table<SaleRow, never, never>;
       expenses: Table<ExpenseRow, never, never>;
       purchase_requests: Table<PurchaseRequestRow, never, never>;
+      cash_closings: Table<CashClosingRow, never, never>;
+      cashier_screens: Table<CashierScreensRow, { user_id: string; screens: CashierScreen[]; updated_at?: string }, { screens?: CashierScreen[]; updated_at?: string }>;
       product_costs: Table<{ product_id: string; cost_price: number; updated_by: string | null; updated_at: string }, never, never>;
       customers: Table<CustomerRow, never, Partial<Pick<CustomerRow, 'name' | 'phone' | 'note' | 'is_active'>>>;
       sale_items: Table<
@@ -354,6 +378,15 @@ export type Database = {
         Returns: string;
       };
       set_purchase_request_status: { Args: { p_id: string; p_status: string }; Returns: undefined };
+      add_purchase_request_v2: {
+        Args: { p_client_key: string; p_label: string; p_quantity?: string | null; p_note?: string | null; p_urgent?: boolean };
+        Returns: string;
+      };
+      cash_closing_preview: { Args: Record<string, never>; Returns: Json };
+      add_cash_closing: {
+        Args: { p_client_key: string; p_opening_float: number; p_counted: number; p_note?: string | null };
+        Returns: string;
+      };
       set_product_cost: { Args: { p_product_id: string; p_cost: number | null }; Returns: undefined };
       settle_credit: { Args: { p_sale_id: string; p_payment_method: string }; Returns: Json };
       cancel_sale: { Args: { p_sale_id: string; p_reason: string }; Returns: undefined };

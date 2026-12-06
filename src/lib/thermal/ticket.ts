@@ -69,7 +69,7 @@ const QR_CELL = { petit: 6, moyen: 8, grand: 10 } as const;
 
 // Logo déjà tramé pour l'impression thermique (384 points de large).
 let logo: HTMLImageElement | null = null;
-function logoReady(): Promise<HTMLImageElement | null> {
+export function logoReady(): Promise<HTMLImageElement | null> {
   if (!logo) {
     logo = new Image();
     logo.src = '/receipt-logo-thermal.png';

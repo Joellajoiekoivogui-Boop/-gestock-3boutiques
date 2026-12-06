@@ -181,9 +181,8 @@ function printZcs(cv: HTMLCanvasElement, S: PrintSettings): Promise<void> {
   });
 }
 
-/** Imprime le ticket avec l'imprimante choisie (sauf « page », géré par la page du reçu). */
-export async function printTicket(t: TicketData, S: PrintSettings, onProgress?: (pct: number) => void) {
-  const cv = await ticketCanvas(t, S);
+/** Envoie une image de ticket déjà dessinée à l'imprimante choisie. */
+export async function printCanvas(cv: HTMLCanvasElement, S: PrintSettings, onProgress?: (pct: number) => void) {
   if (S.printer === 'zcs') return printZcs(cv, S);
   if (S.printer === 'bt') {
     const c = await btConnect();
@@ -196,6 +195,11 @@ export async function printTicket(t: TicketData, S: PrintSettings, onProgress?: 
     return;
   }
   return printImage(cv, S);
+}
+
+/** Imprime le ticket avec l'imprimante choisie (sauf « page », géré par la page du reçu). */
+export async function printTicket(t: TicketData, S: PrintSettings, onProgress?: (pct: number) => void) {
+  return printCanvas(await ticketCanvas(t, S), S, onProgress);
 }
 
 /** Message d'erreur compréhensible pour la caisse. */

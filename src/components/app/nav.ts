@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  Lock,
+  CalendarDays,
   Boxes,
   FolderTree,
   LayoutDashboard,
@@ -24,23 +26,28 @@ type ProfileLike = Pick<ProfileRow, 'role' | 'permissions' | 'is_active'>;
 
 // La navigation n'est qu'un confort : chaque page et chaque action revérifie
 // les droits côté serveur, et la base applique RLS.
-export function navFor(profile: ProfileLike): NavSection[] {
+export const CASHIER_SCREENS = [
+  { key: 'journee', label: 'Ma journée' },
+  { key: 'depenses', label: 'Dépenses' },
+  { key: 'achats', label: 'Achats à effectuer' },
+  { key: 'cloture', label: 'Clôture de caisse' },
+] as const;
+
+export function navFor(profile: ProfileLike, screens?: readonly string[] | null): NavSection[] {
   const admin = isAdmin(profile);
   const sections: NavSection[] = [];
 
   // Caissier : seulement son espace (la caisse, ses dépenses, les achats à
   // effectuer de sa boutique).
   if (!admin) {
-    return [
-      {
-        title: 'Vente',
-        items: [
-          { href: '/pos', label: 'Caisse', icon: ShoppingCart },
-          { href: '/pos/depenses', label: 'Dépenses', icon: ShoppingBasket },
-          { href: '/pos/achats', label: 'Achats à effectuer', icon: ListChecks },
-        ],
-      },
-    ];
+    // L'administrateur peut retirer des écrans (page Utilisateurs) ; par défaut tous.
+    const show = (key: string) => !screens || screens.includes(key);
+    const items: NavItem[] = [{ href: '/pos', label: 'Caisse', icon: ShoppingCart }];
+    if (show('journee')) items.push({ href: '/pos/journee', label: 'Ma journée', icon: CalendarDays });
+    if (show('depenses')) items.push({ href: '/pos/depenses', label: 'Dépenses', icon: ShoppingBasket });
+    if (show('achats')) items.push({ href: '/pos/achats', label: 'Achats à effectuer', icon: ListChecks });
+    if (show('cloture')) items.push({ href: '/pos/cloture', label: 'Clôture de caisse', icon: Lock });
+    return [{ title: 'Vente', items }];
   }
 
   const vente: NavItem[] = [{ href: '/pos', label: 'Caisse', icon: ShoppingCart }];
@@ -80,15 +87,17 @@ export function navFor(profile: ProfileLike): NavSection[] {
 
 // Barre du haut : les onglets du travail quotidien, le reste sous « Gestion ».
 const PRIMARY_HREFS = ['/pos', '/pos/sales', '/admin/sales', '/credits', '/admin/dashboard'];
-const CASHIER_PRIMARY = ['/pos', '/pos/depenses', '/pos/achats'];
+const CASHIER_PRIMARY = ['/pos', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture'];
 const SHORT_LABELS: Record<string, string> = {
   '/pos/sales': 'Mes ventes',
   '/admin/sales': 'Ventes',
   '/pos/achats': 'Achats',
+  '/pos/journee': 'Journée',
+  '/pos/cloture': 'Clôture',
 };
 
-export function navLayout(profile: ProfileLike): { primary: NavItem[]; manage: NavItem[] } {
-  const items = navFor(profile).flatMap((section) => section.items);
+export function navLayout(profile: ProfileLike, screens?: readonly string[] | null): { primary: NavItem[]; manage: NavItem[] } {
+  const items = navFor(profile, screens).flatMap((section) => section.items);
   const hrefs = isAdmin(profile) ? PRIMARY_HREFS : CASHIER_PRIMARY;
   const primary = hrefs.flatMap((href) => {
     const item = items.find((i) => i.href === href);

@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/server';
 import {
   createUserSchema,
   fieldErrorsOf,
+  idSchema,
   resetPasswordSchema,
   updateUserSchema,
   type CreateUserValues,
@@ -131,5 +132,25 @@ export async function resetPasswordAction(values: ResetPasswordValues): Promise<
     p_details: {},
   });
   revalidatePath('/admin/users');
+  return { ok: true, data: undefined };
+}
+
+const SCREEN_KEYS = ['journee', 'depenses', 'achats', 'cloture'] as const;
+
+/** Écrans visibles d'un caissier, en plus de la caisse. */
+export async function setCashierScreensAction(userId: string, screens: string[]): Promise<ActionResult> {
+  if (!(await authorizeAdmin())) return fail(DENIED);
+  if (!idSchema.safeParse(userId).success) return fail('Utilisateur invalide.');
+  const clean = SCREEN_KEYS.filter((k) => screens.includes(k));
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('cashier_screens')
+    .upsert({ user_id: userId, screens: clean, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') return fail('Le choix des écrans n’est pas encore activé (migration à lancer).');
+    return fail(toUserMessage(error));
+  }
+  revalidatePath('/admin/users');
+  revalidatePath('/', 'layout');
   return { ok: true, data: undefined };
 }

@@ -5,6 +5,7 @@ import { getSettings, requireUser } from '@/lib/auth';
 import { todayIn } from '@/lib/dates';
 import { getDayExpenses } from '@/lib/expenses';
 import { isAdmin } from '@/lib/permissions';
+import { requireScreen } from '@/lib/screens';
 import { createClient } from '@/lib/supabase/server';
 import { OfflineExpenses } from './offline-expenses';
 
@@ -13,6 +14,7 @@ export const metadata: Metadata = { title: 'Dépenses' };
 // Dépenses du caissier (payées avec l'argent de la caisse), notées même sans internet.
 export default async function CashierExpensesPage() {
   const session = await requireUser();
+  await requireScreen(session, 'depenses');
   // L'administrateur note les dépenses depuis le tableau de bord (boutique au choix).
   if (isAdmin(session.profile)) redirect('/pos/sales');
   const settings = await getSettings();

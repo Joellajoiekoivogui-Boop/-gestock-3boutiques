@@ -1,8 +1,11 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Download } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DayPicker, parseDay } from '@/components/app/day-picker';
 import { PrintButton } from '@/components/app/print-button';
+import { RecapPrintButton } from '@/components/receipt/recap-print-button';
+import { getDayBundle, PURCHASE_STATUS_LABELS } from '@/lib/day-bundle';
+import { buildDayRecap } from '@/lib/day-recap';
 import { Button } from '@/components/ui/button';
 import { getSettings, requireAdmin } from '@/lib/auth';
 import { getDayCredit } from '@/lib/credit-day';
@@ -77,6 +80,39 @@ export default async function DaySalesPrintPage({ searchParams }: PageProps<'/ad
   }
   const products = [...sold.values()].sort((a, b) => b.quantity - a.quantity || b.amount - a.amount);
 
+  // Rapport par caissier et achats notés, à partir du même jour de vente.
+  const bundle = await getDayBundle(supabase, day, tz, { shopId });
+  let closingsQ = supabase.from('cash_closings').select('*').eq('business_date', day).order('created_at');
+  if (shopId) closingsQ = closingsQ.eq('shop_id', shopId);
+  const closings = await closingsQ;
+  const byCashier = new Map<string, { name: string; count: number; net: number; cash: number; credit: number; cancelled: number; expenses: number }>();
+  for (const s of bundle.sales) {
+    const c = byCashier.get(s.cashier_id) ?? { name: s.cashier_name, count: 0, net: 0, cash: 0, credit: 0, cancelled: 0, expenses: 0 };
+    if (s.sale_status === 'cancelled') c.cancelled++;
+    else {
+      const v = Number(s.total_amount) - Number(s.refunded_amount);
+      c.count++;
+      c.net += v;
+      if (s.payment_method === 'cash') c.cash += v;
+      if (s.payment_method === 'credit' && s.payment_status === 'pending') c.credit += v;
+    }
+    byCashier.set(s.cashier_id, c);
+  }
+  for (const e of bundle.expenses) {
+    const key = e.created_by;
+    const c = byCashier.get(key) ?? { name: e.created_by_name, count: 0, net: 0, cash: 0, credit: 0, cancelled: 0, expenses: 0 };
+    c.expenses += e.amount;
+    byCashier.set(key, c);
+  }
+  const recap = buildDayRecap(bundle, {
+    name: settings?.name ?? 'MassaGui Fils SARL.U',
+    who: 'Tous les caissiers',
+    shop: scope.current?.name ?? (scope.shops.length > 1 ? 'Toutes les boutiques' : null),
+    printedAt: formatDateTime(new Date().toISOString(), tz),
+    currency,
+    timeZone: tz,
+  });
+
   const net = Number(report.net_revenue);
   const cashed = net - credit.unpaidToday + credit.settledToday - expenses.total;
   const printedAt = formatDateTime(new Date().toISOString(), tz);
@@ -96,6 +132,12 @@ export default async function DaySalesPrintPage({ searchParams }: PageProps<'/ad
         </Button>
         <div className="flex flex-wrap items-center gap-2">
           <DayPicker basePath="/admin/sales/journee" day={day} today={today} />
+          <Button asChild variant="outline" size="lg">
+            <a href={`/api/journee/xlsx?jour=${day}`} download>
+              <Download aria-hidden /> Excel
+            </a>
+          </Button>
+          <RecapPrintButton recap={recap} />
           <PrintButton label="Imprimer les ventes" />
         </div>
       </div>
@@ -323,6 +365,109 @@ export default async function DaySalesPrintPage({ searchParams }: PageProps<'/ad
             </tbody>
           </table>
         </section>
+
+        <section aria-label="Par caissier" className="mt-6 break-inside-avoid">
+          <h2 className="mb-2 text-base font-bold uppercase">Par caissier</h2>
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className={th}>Caissier</th>
+                <th className={`${th} ${num}`}>Ventes</th>
+                <th className={`${th} ${num}`}>Total</th>
+                <th className={`${th} ${num}`}>Espèces</th>
+                <th className={`${th} ${num}`}>Crédit dû</th>
+                <th className={`${th} ${num}`}>Dépenses</th>
+                <th className={`${th} ${num}`}>Annulées</th>
+                <th className={`${th} ${num}`}>Espèces attendues</th>
+              </tr>
+            </thead>
+            <tbody>
+              {byCashier.size === 0 && (
+                <tr>
+                  <td className={td} colSpan={8}>Aucune activité.</td>
+                </tr>
+              )}
+              {[...byCashier.entries()].map(([id, c]) => (
+                <tr key={id}>
+                  <td className={td}>{c.name}</td>
+                  <td className={`${td} ${num}`}>{c.count}</td>
+                  <td className={`${td} ${num}`}>{money(c.net)}</td>
+                  <td className={`${td} ${num}`}>{money(c.cash)}</td>
+                  <td className={`${td} ${num}`}>{money(c.credit)}</td>
+                  <td className={`${td} ${num}`}>{money(c.expenses)}</td>
+                  <td className={`${td} ${num}`}>{c.cancelled}</td>
+                  <td className={`${td} ${num} font-semibold`}>{money(c.cash - c.expenses)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        {!closings.error && (
+          <section aria-label="Clôtures de caisse" className="mt-6 break-inside-avoid">
+            <h2 className="mb-2 text-base font-bold uppercase">Clôtures de caisse ({(closings.data ?? []).length})</h2>
+            <table className="w-full">
+              <thead>
+                <tr>
+                  <th className={th}>Heure</th>
+                  <th className={th}>Caissier</th>
+                  <th className={`${th} ${num}`}>Attendu</th>
+                  <th className={`${th} ${num}`}>Compté</th>
+                  <th className={`${th} ${num}`}>Écart</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(closings.data ?? []).length === 0 && (
+                  <tr>
+                    <td className={td} colSpan={5}>Aucune clôture ce jour-là.</td>
+                  </tr>
+                )}
+                {(closings.data ?? []).map((c) => (
+                  <tr key={c.id}>
+                    <td className={td}>{formatDateTime(c.created_at, tz)}</td>
+                    <td className={td}>
+                      {c.user_name}
+                      {c.note && <span className="block text-xs">{c.note}</span>}
+                    </td>
+                    <td className={`${td} ${num}`}>{money(c.expected)}</td>
+                    <td className={`${td} ${num}`}>{money(c.counted)}</td>
+                    <td className={`${td} ${num} font-semibold`}>
+                      {Number(c.difference) > 0 ? '+' : ''}
+                      {money(c.difference)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {bundle.purchasesAvailable && (
+          <section aria-label="Achats à effectuer" className="mt-6 break-inside-avoid">
+            <h2 className="mb-2 text-base font-bold uppercase">Achats à effectuer notés ce jour-là ({bundle.purchases.length})</h2>
+            <table className="w-full">
+              <tbody>
+                {bundle.purchases.length === 0 && (
+                  <tr>
+                    <td className={td}>Aucun.</td>
+                  </tr>
+                )}
+                {bundle.purchases.map((p) => (
+                  <tr key={p.id}>
+                    <td className={td}>{formatDateTime(p.created_at, tz)}</td>
+                    {showShop && <td className={td}>{shopNames.get(p.shop_id) ?? ''}</td>}
+                    <td className={td}>
+                      {p.label}
+                      {p.quantity ? ` — ${p.quantity}` : ''}
+                    </td>
+                    <td className={td}>{p.created_by_name}</td>
+                    <td className={td}>{PURCHASE_STATUS_LABELS[p.status]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
 
         <footer className="mt-8 grid grid-cols-2 gap-8 text-sm">
           <p>

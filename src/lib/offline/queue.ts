@@ -11,7 +11,7 @@ export type QueuedSale = {
   info: { total: number; count: number; number: string };
 };
 export type QueuedExpense = { kind: 'expense'; payload: { label: string; amount: number } };
-export type QueuedPurchase = { kind: 'purchase'; payload: { label: string; quantity: string | null; note: string | null } };
+export type QueuedPurchase = { kind: 'purchase'; payload: { label: string; quantity: string | null; note: string | null; urgent?: boolean } };
 
 export type QueueItem = (QueuedSale | QueuedExpense | QueuedPurchase) & {
   key: string;

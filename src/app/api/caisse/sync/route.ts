@@ -27,6 +27,7 @@ const purchaseSchema = z.object({
   label: z.string().trim().min(2).max(120),
   quantity: z.string().trim().max(40).nullish(),
   note: z.string().trim().max(200).nullish(),
+  urgent: z.boolean().optional(),
 });
 
 type Answer = { ok: true } | { ok: false; error: string; retry: boolean };
@@ -80,12 +81,15 @@ export async function POST(request: Request) {
 
   const parsed = purchaseSchema.safeParse(body.payload);
   if (!parsed.success) return answer({ ok: false, error: 'Achat invalide.', retry: false });
-  const { error } = await supabase.rpc('add_purchase_request', {
+  const args = {
     p_client_key: body.key,
     p_label: parsed.data.label,
     p_quantity: parsed.data.quantity ?? null,
     p_note: parsed.data.note ?? null,
-  });
+  };
+  // Fonction avec la case « urgent » ; sinon (migration pas encore lancée), l'ancienne.
+  let { error } = await supabase.rpc('add_purchase_request_v2', { ...args, p_urgent: parsed.data.urgent ?? false });
+  if (missingFunction(error)) ({ error } = await supabase.rpc('add_purchase_request', args));
   if (error) {
     const retry = missingFunction(error) || isNetworkError(error);
     return answer({ ok: false, error: missingFunction(error) ? 'La liste des achats n’est pas encore activée.' : toUserMessage(error), retry });
