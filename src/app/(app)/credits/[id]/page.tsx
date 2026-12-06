@@ -6,9 +6,9 @@ import { DayLine } from '@/components/app/day-line';
 import { EmptyState } from '@/components/app/empty-state';
 import { PageHeader } from '@/components/app/page-header';
 import { Button } from '@/components/ui/button';
-import { getSettings, requireAdmin } from '@/lib/auth';
+import { getSettings, requireUser } from '@/lib/auth';
 import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
-import { isAdmin } from '@/lib/permissions';
+import { can, isAdmin } from '@/lib/permissions';
 import { shopNames } from '@/lib/shop';
 import { createClient } from '@/lib/supabase/server';
 import { idSchema } from '@/lib/validation';
@@ -20,8 +20,9 @@ export const metadata: Metadata = { title: 'Dossier client' };
 // Dossier d'un client : ce qu'il doit, puis chacune de ses ventes à crédit
 // (à payer, avec « Encaisser », ou réglée, avec la date et le mode).
 export default async function CustomerPage({ params }: PageProps<'/credits/[id]'>) {
-  // Caissier : son espace se limite à la caisse, aux dépenses et aux achats.
-  const session = await requireAdmin();
+  // Caissier : seulement les crédits de SES ventes (la base filtre les ventes).
+  const session = await requireUser();
+  const seeAll = can(session.profile, 'view_all_sales');
   const { id } = await params;
   if (!idSchema.safeParse(id).success) notFound();
   const settings = await getSettings();
@@ -43,6 +44,8 @@ export default async function CustomerPage({ params }: PageProps<'/credits/[id]'
   ]);
   if (!customer.data) notFound();
   if (sales.error) throw new Error(sales.error.message);
+  // Caissier : pas de dossier d'un client qui n'a aucune vente à crédit avec lui.
+  if (!seeAll && (sales.data ?? []).length === 0) notFound();
 
   const client = customer.data;
   const rows = sales.data ?? [];
@@ -56,7 +59,7 @@ export default async function CustomerPage({ params }: PageProps<'/credits/[id]'
     <div className="space-y-6">
       <Button asChild variant="ghost" className="-ml-3 text-muted-foreground">
         <Link href="/credits">
-          <ArrowLeft aria-hidden /> Tous les clients
+          <ArrowLeft aria-hidden /> {seeAll ? 'Tous les clients' : 'Mes crédits'}
         </Link>
       </Button>
       <PageHeader

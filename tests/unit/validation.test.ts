@@ -108,12 +108,12 @@ describe('droits et navigation', () => {
 
   it('la navigation suit le rôle', () => {
     const hrefs = (p: Parameters<typeof navFor>[0]) => navFor(p).flatMap((s) => s.items.map((i) => i.href));
-    const espace = ['/pos', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture'];
+    const espace = ['/pos', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture', '/credits'];
     expect(hrefs(cashier)).toEqual(espace);
     // Caissier : seulement son espace, même avec des permissions (stocks, rapports réservés à l'administrateur).
     expect(hrefs({ ...cashier, permissions: ['manage_stock', 'view_reports'] as never })).toEqual(espace);
     // Écrans retirés par l'administrateur : la caisse reste toujours.
-    expect(navFor(cashier, ['depenses']).flatMap((s) => s.items.map((i) => i.href))).toEqual(['/pos', '/pos/depenses']);
+    expect(navFor(cashier, ['depenses']).flatMap((s) => s.items.map((i) => i.href))).toEqual(['/pos', '/pos/depenses', '/credits']);
     expect(hrefs(admin)).toContain('/admin/inventory');
     expect(hrefs(admin)).toContain('/admin/dashboard');
     expect(hrefs(admin)).toContain('/admin/users');

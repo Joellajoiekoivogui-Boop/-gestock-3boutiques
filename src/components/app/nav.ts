@@ -50,6 +50,8 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
     if (show('depenses')) items.push({ href: '/pos/depenses', label: 'Dépenses', icon: ShoppingBasket });
     if (show('achats')) items.push({ href: '/pos/achats', label: 'Achats à effectuer', icon: ListChecks });
     if (show('cloture')) items.push({ href: '/pos/cloture', label: 'Clôture de caisse', icon: Lock });
+    // Ses clients à crédit : seulement les crédits de SES ventes (la base filtre).
+    items.push({ href: '/credits', label: 'Mes crédits', icon: NotebookPen });
     // Tickets de piscine : seulement les caissiers de Nabele Plus 2.
     if (profile.shop_id === POOL_SHOP_ID) items.push({ href: '/pos/piscine', label: 'Piscine', icon: Waves });
     return [{ title: 'Vente', items }];
@@ -95,7 +97,7 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
 // Barre du haut : les onglets du travail quotidien, le reste sous « Gestion ».
 // « Produits » en accès direct : renommer, changer le prix, ajouter la photo.
 const PRIMARY_HREFS = ['/pos', '/pos/sales', '/admin/sales', '/credits', '/admin/products', '/admin/dashboard'];
-const CASHIER_PRIMARY = ['/pos', '/pos/piscine', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture'];
+const CASHIER_PRIMARY = ['/pos', '/pos/piscine', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture', '/credits'];
 const SHORT_LABELS: Record<string, string> = {
   '/pos/sales': 'Mes ventes',
   '/admin/sales': 'Ventes',

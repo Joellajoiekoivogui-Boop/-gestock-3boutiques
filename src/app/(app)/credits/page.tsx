@@ -8,9 +8,9 @@ import { PageHeader } from '@/components/app/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { getSettings, requireAdmin } from '@/lib/auth';
+import { getSettings, requireUser } from '@/lib/auth';
 import { formatDate, formatMoney } from '@/lib/format';
-import { can } from '@/lib/permissions';
+import { can, isAdmin } from '@/lib/permissions';
 import { createClient } from '@/lib/supabase/server';
 import { cn } from '@/lib/utils';
 import { CustomerFormButton } from './customer-form';
@@ -27,8 +27,10 @@ function normalize(text: string) {
 // Un dossier par client : ce qu'il doit, combien de ventes à crédit, la
 // dernière. Un caissier voit les montants de ses propres ventes uniquement.
 export default async function CreditsPage({ searchParams }: PageProps<'/credits'>) {
-  // Caissier : son espace se limite à la caisse, aux dépenses et aux achats.
-  const session = await requireAdmin();
+  // Caissier : « Mes crédits » — seulement les clients de SES ventes à crédit
+  // (la base ne lui renvoie que ses propres ventes, voir la règle sales_select).
+  const session = await requireUser();
+  const seeAll = can(session.profile, 'view_all_sales');
   const params = await searchParams;
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, 60) : '';
   const settings = await getSettings();
@@ -78,7 +80,10 @@ export default async function CreditsPage({ searchParams }: PageProps<'/credits'
 
   const query = normalize(q);
   const digits = q.replace(/\D/g, '');
-  const rows = (customers.data ?? [])
+  // Sans le droit « toutes les ventes », on ne montre que les clients qui ont
+  // au moins une vente à crédit de cette caissière.
+  const visible = (customers.data ?? []).filter((c) => seeAll || stats.has(c.id));
+  const rows = visible
     .filter((c) => !q || normalize(c.name).includes(query) || (digits.length >= 3 && (c.phone ?? '').replace(/\D/g, '').includes(digits)))
     .map((c) => ({ ...c, ...(stats.get(c.id) ?? { owed: 0, open: 0, count: 0, last: c.created_at }) }))
     .sort((a, b) => b.owed - a.owed || a.name.localeCompare(b.name, 'fr'));
@@ -88,13 +93,13 @@ export default async function CreditsPage({ searchParams }: PageProps<'/credits'
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Clients à crédit"
+        title={seeAll ? 'Clients à crédit' : 'Mes crédits'}
         description={
-          can(session.profile, 'view_all_sales')
+          seeAll
             ? 'Un dossier par client : ce qu’il doit et toutes ses ventes à crédit.'
-            : 'Un dossier par client ; les montants portent sur vos propres ventes.'
+            : 'Les clients de vos ventes à crédit : ce qu’ils doivent, et « Encaisser » quand ils viennent payer.'
         }
-        actions={<CustomerFormButton />}
+        actions={isAdmin(session.profile) ? <CustomerFormButton /> : undefined}
       />
 
       <DayLine
@@ -102,7 +107,7 @@ export default async function CreditsPage({ searchParams }: PageProps<'/credits'
         value={money(totalOwed)}
         facts={[
           { label: 'Clients qui doivent', value: debtors },
-          { label: 'Dossiers', value: customers.data?.length ?? 0 },
+          { label: 'Dossiers', value: visible.length },
         ]}
       />
 
@@ -128,7 +133,9 @@ export default async function CreditsPage({ searchParams }: PageProps<'/credits'
             description={
               q
                 ? 'Vérifiez le nom ou le numéro, ou ouvrez un nouveau dossier.'
-                : 'Un dossier s’ouvre à la première vente à crédit, ou avec « Nouveau dossier ».'
+                : seeAll
+                  ? 'Un dossier s’ouvre à la première vente à crédit, ou avec « Nouveau dossier ».'
+                  : 'Vos clients apparaîtront ici dès votre première vente à crédit (à la caisse, choisissez « Crédit »).'
             }
           />
         </div>
