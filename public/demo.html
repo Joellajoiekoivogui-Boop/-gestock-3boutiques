@@ -62,6 +62,9 @@ p { margin: 0; }
 .who { text-align: right; line-height: 1.25; }
 .who b { display: block; font-size: 14px; }
 .who small { color: var(--muted-ink); font-size: 12px; }
+.who .pwlink { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--primary-strong, #0b6e9c); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.who .pwlink svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.shopbar button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; margin-right: 4px; }
 .note { background: var(--warn); color: var(--warn-ink); font-size: 14px; padding: 8px max(16px, env(safe-area-inset-left, 0px)); }
 .bottom { display: none; }
 
@@ -331,8 +334,8 @@ body.cdisp { margin: 0; min-height: 100vh; display: flex; flex-direction: column
 td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
 .mv-plus { color: #0b5c34; font-weight: 700; }
 .mv-minus { color: var(--danger); font-weight: 700; }
-.dialog label.f { display: grid; gap: 6px; text-align: left; font-size: 14px; font-weight: 600; }
-.dialog label.f input { height: 48px; border: 1px solid var(--input); border-radius: 999px; padding: 0 16px; font: inherit; }
+#pw-form label.f, .dialog label.f { display: grid; gap: 6px; text-align: left; font-size: 14px; font-weight: 600; }
+#pw-form label.f input, .dialog label.f input { height: 48px; border: 1px solid var(--input); border-radius: 999px; padding: 0 16px; font: inherit; }
 .dialog label.f select { height: 48px; border: 1px solid var(--input); border-radius: 999px; padding: 0 14px; font: inherit; font-weight: 500; background: var(--card); color: var(--ink); width: 100%; min-width: 0; }
 .dialog .err { color: var(--danger); font-size: 13px; font-weight: 600; text-align: left; }
 .sheet { background: #fff; color: #000; border-radius: 18px; box-shadow: var(--shadow); padding: 28px; font-size: 14px; }
@@ -535,6 +538,7 @@ const hadCredit = (s) => creditPart(s) > 0;
 const sumDue = (rows) => rows.reduce((t, s) => t + due(s), 0);
 const payText = (s) => (s.pay === 'other' && s.parts ? s.parts.map((x) => `${PART_LABEL[x.m]} ${fmt(x.a)}`).join(' + ') : payLabel(s.pay));
 const ICONS = {
+  key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   waves: '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
@@ -1470,6 +1474,31 @@ function submitUser(form) {
   }
   document.getElementById('modal').innerHTML = ''; render();
 }
+// ───────── Mon mot de passe (chaque utilisateur, caissière comprise) ─────────
+function viewMotDePasse() {
+  const e = state.pwErr || {};
+  const field = (id, label, hint) => `<label class="f">${label}<input id="${id}" type="password" maxlength="72" autocomplete="${id === 'pw-current' ? 'current-password' : 'new-password'}"${e[id] ? ' aria-invalid="true"' : ''}>${e[id] ? `<span class="err" role="alert">${e[id]}</span>` : hint ? `<small style="color:var(--muted-ink)">${hint}</small>` : ''}</label>`;
+  return `<div class="page">
+    <div class="phead"><div><h1>Mon mot de passe</h1><p>Compte : ${esc(USERS[state.role].name)}. Mot de passe oublié ? Demandez-en un nouveau à l’administrateur.</p></div></div>
+    <form id="pw-form" class="panel pad" style="display:grid;gap:14px;max-width:460px" novalidate>
+      ${field('pw-current', 'Mot de passe actuel')}
+      ${field('pw-new', 'Nouveau mot de passe', '10 caractères minimum, avec des lettres et des chiffres.')}
+      ${field('pw-confirm', 'Nouveau mot de passe (encore une fois)')}
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600"><input id="pw-show" type="checkbox" style="width:18px;height:18px"> Afficher les mots de passe</label>
+      <button type="submit" class="btn green">${icon('key')} Changer mon mot de passe</button>
+    </form>
+    <p class="credits">Démonstration : rien n’est enregistré et le mot de passe actuel n’est pas vérifié. Dans l’application, il est vérifié avant le changement.</p></div>`;
+}
+function submitPassword() {
+  const cur = document.getElementById('pw-current').value, nw = document.getElementById('pw-new').value, cf = document.getElementById('pw-confirm').value, err = {};
+  if (!cur) err['pw-current'] = 'Indiquez votre mot de passe actuel.';
+  if (nw.length < 10 || !/[A-Za-z]/.test(nw) || !/\d/.test(nw)) err['pw-new'] = '10 caractères minimum, avec des lettres et des chiffres.';
+  else if (nw === cur) err['pw-new'] = 'Choisissez un mot de passe différent de l’actuel.';
+  if (!err['pw-new'] && cf !== nw) err['pw-confirm'] = 'Les deux mots de passe ne sont pas identiques.';
+  state.pwErr = err;
+  if (Object.keys(err).length) { render(); document.getElementById(Object.keys(err)[0]).focus(); return; }
+  state.flash = 'Mot de passe changé (démo : rien n’est enregistré).'; render();
+}
 function productDialog(id) {
   const p = id === 'new' ? null : prod(id);
   state.prodImg = p ? p.img || null : null;
@@ -1565,13 +1594,13 @@ function renderBottom() {
     ? `<button type="button" class="round" data-cart-toggle aria-label="Panier (${cartCount()})">${icon('bag')}Panier${cartCount() ? `<span class="count">${cartCount()}</span>` : ''}</button>`
     : `<button type="button" class="round" data-view="caisse" aria-label="Ouvrir la caisse">${icon('bag')}Caisse</button>`;
   document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('')
-    + (admin ? `<button type="button" data-more ${['produits', 'stocks', 'utilisateurs'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : canPool() ? '' : spacer);
+    + (admin ? `<button type="button" data-more ${['produits', 'stocks', 'utilisateurs', 'motdepasse'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : canPool() ? '' : spacer);
 }
 function moreMenu() {
   const item = ([v, ic, label]) => `<button type="button" class="btn" data-view="${v}" style="justify-content:flex-start;width:100%">${icon(ic)} ${label}</button>`;
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="more-title"><div class="dialog">
     <h2 id="more-title" style="font-size:24px">Plus</h2>
-    ${[['produits', 'pencil', 'Produits (nom, prix, photo)'], ['stocks', 'boxes', 'Stocks'], ['utilisateurs', 'users', 'Utilisateurs (caissières)']].map(item).join('')}
+    ${[['produits', 'pencil', 'Produits (nom, prix, photo)'], ['stocks', 'boxes', 'Stocks'], ['utilisateurs', 'users', 'Utilisateurs (caissières)'], ['motdepasse', 'key', 'Mon mot de passe']].map(item).join('')}
     <button type="button" class="btn ghost" data-close>Fermer</button></div></div>`;
 }
 
@@ -1583,8 +1612,8 @@ function renderShopbar() {
   document.getElementById('shopbar').innerHTML = isAdminRole()
     ? `<div class="in">${cd}<span class="lbl">${icon('store')} Boutique</span><span role="group" aria-label="Boutique affichée" style="display:flex;gap:4px">${opts
       .map((x) => `<button type="button" data-shop="${x.id}" aria-pressed="${state.shop === x.id}">${esc(x.name)}</button>`).join('')}</span>${roles}</div>`
-    : `<div class="in">${cd}<span class="lbl">${icon('store')} Boutique</span><span class="fixed">${esc(shopName(state.shop))}</span>${roles}</div>`;
-  document.getElementById('who').innerHTML = `<b>${esc(USERS[state.role].name)}</b><small>${esc(USERS[state.role].label)} (démo)</small>`;  // Téléphone : la boutique choisie reste visible dans la barre (sans faire défiler la page).
+    : `<div class="in">${cd}<span class="lbl">${icon('store')} Boutique</span><span class="fixed">${esc(shopName(state.shop))}</span><span class="sep"></span><button type="button" data-view="motdepasse" ${state.view === 'motdepasse' ? 'aria-pressed="true"' : ''}>${icon('key')} Mon mot de passe</button>${roles}</div>`;
+  document.getElementById('who').innerHTML = `<b>${esc(USERS[state.role].name)}</b><small>${esc(USERS[state.role].label)} (démo)</small><button type="button" class="pwlink" data-view="motdepasse">${icon('key')} Mon mot de passe</button>`;  // Téléphone : la boutique choisie reste visible dans la barre (sans faire défiler la page).
   const bar = document.querySelector('#shopbar .in'), on = bar.querySelector('[aria-pressed="true"]');
   if (on && (on.offsetLeft + on.offsetWidth > bar.scrollLeft + bar.clientWidth || on.offsetLeft < bar.scrollLeft)) bar.scrollLeft = on.offsetLeft - 16;
 }
@@ -1596,9 +1625,9 @@ function render() {
   const active = document.activeElement && ['search', 'q'].includes(document.activeElement.id) ? document.activeElement.id : null;
   const pos = active ? document.activeElement.selectionStart : null;
   document.querySelectorAll('.tabs [data-view]').forEach((b) => b.toggleAttribute('aria-current', false));
-  document.querySelector(`.tabs [data-view="${state.view === 'dossier' ? 'credits' : state.view === 'impression' ? 'bord' : state.view}"]`).setAttribute('aria-current', 'page');
+  document.querySelector(`.tabs [data-view="${state.view === 'dossier' ? 'credits' : state.view === 'impression' ? 'bord' : state.view}"]`)?.setAttribute('aria-current', 'page');
   setNote();
-  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, piscine: viewPiscine, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression, utilisateurs: viewUtilisateurs })[state.view]();
+  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, piscine: viewPiscine, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression, utilisateurs: viewUtilisateurs, motdepasse: viewMotDePasse })[state.view]();
   document.getElementById('main').innerHTML = html;
   if (state.flash) {
     document.querySelector('.flash')?.remove();
@@ -1704,6 +1733,7 @@ document.addEventListener('submit', (e) => {
     state.achErr = {}; render(); document.getElementById('ach-label').focus();
     return;
   }
+  if (e.target.id === 'pw-form') { e.preventDefault(); submitPassword(); return; }
   if (e.target.id === 'user-form') { e.preventDefault(); submitUser(e.target); return; }
   if (e.target.id === 'prod-form') {
     e.preventDefault();
@@ -1760,6 +1790,7 @@ document.addEventListener('submit', (e) => {
 });
 document.addEventListener('input', (e) => { if (e.target.dataset?.set && e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') onSettingInput(e.target); });
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'pw-show') { ['pw-current', 'pw-new', 'pw-confirm'].forEach((id) => { document.getElementById(id).type = e.target.checked ? 'text' : 'password'; }); return; }
   if (e.target.dataset?.set) { onSettingInput(e.target); return; }
   if (e.target.id === 'pd-file') { const f = e.target.files && e.target.files[0]; if (f) loadProductImage(f); e.target.value = ''; return; }
   if (e.target.id !== 'printer-choice') return;
@@ -1994,7 +2025,7 @@ function showCustomerDisplay() {
   document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
 }
 
-const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'piscine', 'achats', 'produits', 'stocks', 'impression', 'utilisateurs'];
+const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'piscine', 'achats', 'produits', 'stocks', 'impression', 'utilisateurs', 'motdepasse'];
 const start = location.hash.slice(1);
 // Lien direct côté caissière : demo.html?role=caissiere (Nabele Plus 1) ou ?role=caissiere2 (Nabele Plus 2, piscine).
 { const r = { caissiere: 'cashier', caissier: 'cashier', caissiere2: 'cashier2', caissier2: 'cashier2' }[(new URLSearchParams(location.search).get('role') || '').toLowerCase()];

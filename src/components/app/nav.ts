@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  KeyRound,
   Lock,
   CalendarDays,
   Boxes,
@@ -52,6 +53,7 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
     if (show('cloture')) items.push({ href: '/pos/cloture', label: 'Clôture de caisse', icon: Lock });
     // Ses clients à crédit : seulement les crédits de SES ventes (la base filtre).
     items.push({ href: '/credits', label: 'Mes crédits', icon: NotebookPen });
+    items.push({ href: '/pos/mot-de-passe', label: 'Mon mot de passe', icon: KeyRound });
     // Tickets de piscine : seulement les caissiers de Nabele Plus 2.
     if (profile.shop_id === POOL_SHOP_ID) items.push({ href: '/pos/piscine', label: 'Piscine', icon: Waves });
     return [{ title: 'Vente', items }];
@@ -88,6 +90,7 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
     gestion.push({ href: '/admin/users', label: 'Utilisateurs', icon: Users });
     gestion.push({ href: '/admin/audit', label: 'Journal d’activité', icon: ScrollText });
     gestion.push({ href: '/admin/settings', label: 'Paramètres', icon: Settings });
+    gestion.push({ href: '/pos/mot-de-passe', label: 'Mon mot de passe', icon: KeyRound });
   }
   if (gestion.length) sections.push({ title: 'Gestion', items: gestion });
 

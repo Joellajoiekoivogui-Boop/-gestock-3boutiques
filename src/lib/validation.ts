@@ -258,3 +258,14 @@ export type PaymentMethodOutput = z.output<typeof paymentMethodSchema>;
 export function fieldErrorsOf(error: z.ZodError): Record<string, string[] | undefined> {
   return z.flattenError(error).fieldErrors as Record<string, string[] | undefined>;
 }
+
+// --- Mon mot de passe (chaque utilisateur, caissière comprise) ---------------
+export const changeOwnPasswordSchema = z
+  .object({
+    current: z.string().min(1, 'Indiquez votre mot de passe actuel.').max(72),
+    password: passwordSchema,
+    confirm: z.string().max(72),
+  })
+  .refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'Les deux mots de passe ne sont pas identiques.' })
+  .refine((v) => v.password !== v.current, { path: ['password'], message: 'Choisissez un mot de passe différent de l’actuel.' });
+export type ChangeOwnPasswordValues = z.input<typeof changeOwnPasswordSchema>;
