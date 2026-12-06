@@ -34,12 +34,17 @@ export default async function PosPage() {
     .eq('is_available', true);
   if (scope.current) productQuery = productQuery.eq('shop_id', scope.current.id);
 
-  const [products, categories, methods, customers] = await Promise.all([
+  let barcodeQuery = supabase.from('product_barcodes').select('code, product_id').limit(10000);
+  if (scope.current) barcodeQuery = barcodeQuery.eq('shop_id', scope.current.id);
+
+  const [products, categories, methods, customers, barcodeRows] = await Promise.all([
     productQuery.order('name'),
     supabase.from('categories').select('id, name, is_active').order('sort_order').order('name'),
     supabase.from('payment_methods').select('code, label').eq('is_active', true).order('sort_order'),
     // Dossiers clients, pour retrouver une personne lors d'une vente à crédit.
     supabase.from('customers').select('id, name, phone').eq('is_active', true).order('name').limit(2000),
+    // Codes-barres (table ajoutée par migration : absente = aucun code).
+    barcodeQuery,
   ]);
 
   const error = products.error ?? categories.error ?? methods.error;
@@ -68,6 +73,7 @@ export default async function PosPage() {
       canDiscount={can(session.profile, 'apply_discount')}
       customers={customers.error ? [] : (customers.data ?? [])}
       userId={session.userId}
+      barcodes={Object.fromEntries((barcodeRows.error ? [] : (barcodeRows.data ?? [])).map((b) => [b.code, b.product_id]))}
       isAdmin={isAdmin(session.profile)}
       receipt={{
         name: settings?.name ?? 'MassaGui Fils SARL.U',

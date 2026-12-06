@@ -30,6 +30,7 @@ import { CART_COUNT_EVENT, CART_OPEN_EVENT } from '@/components/app/app-shell';
 import { DishIcon, ProductThumb, toneColor } from '@/components/app/product-thumb';
 import { AnimatedMoney } from '@/components/motion/animated-number';
 import { SuccessBurst } from '@/components/motion/success-burst';
+import { CameraScanButton, useBarcodeWedge } from '@/components/pos/barcode-scanner';
 import { CustomerDisplayButton } from '@/components/pos/customer-display-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -40,7 +41,8 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { addToCart, cartTotals, removeFromCart, setQuantity, type CartLine } from '@/lib/cart';
 import type { CreateSaleResult } from '@/lib/database.types';
 import { formatAmount, formatDateTime, formatMoney } from '@/lib/format';
-import { enqueue, provisionalNumber } from '@/lib/offline/queue';
+import { enqueue, pendingQuantities, provisionalNumber, saveLastTicket } from '@/lib/offline/queue';
+import { useLastTicket, useQueue } from '@/components/app/offline-sync';
 import { printErrorMessage, printTicket } from '@/lib/thermal/printers';
 import { loadSettings } from '@/lib/thermal/settings';
 import { verifyUrlFor, type TicketData } from '@/lib/thermal/ticket';
@@ -72,6 +74,8 @@ type Props = {
   customers: PosCustomer[];
   userId: string;
   isAdmin: boolean;
+  /** Code-barres → produit (boutique en cours). */
+  barcodes?: Record<string, string>;
   /** En-tête du ticket provisoire imprimé hors connexion. */
   receipt: { name: string; tagline: string | null; footer: string | null; timezone: string; shopName: string | null; cashierName: string };
 };
@@ -100,7 +104,7 @@ function cashSuggestions(total: number) {
 }
 
 export function PosTerminal({
-  products,
+  products: serverProducts,
   categories,
   paymentMethods,
   currency,
@@ -110,6 +114,7 @@ export function PosTerminal({
   userId,
   isAdmin,
   receipt,
+  barcodes = {},
 }: Props) {
   const router = useRouter();
   const [lines, setLines] = useState<CartLine[]>([]);
@@ -131,6 +136,18 @@ export function PosTerminal({
   // nouvel essai après une coupure réseau ne crée jamais de seconde vente.
   const keyRef = useRef<string>('');
   const searchRef = useRef<HTMLInputElement>(null);
+
+  // Stock tenu à jour sur l'appareil : les ventes pas encore envoyées sont
+  // retirées du stock affiché (la page en cache ne les connaît pas).
+  const queue = useQueue();
+  const products = useMemo(() => {
+    const sold = pendingQuantities(queue.filter((i) => i.userId === userId));
+    if (sold.size === 0) return serverProducts;
+    return serverProducts.map((p) =>
+      p.maxQuantity === null || !sold.has(p.id) ? p : { ...p, maxQuantity: Math.max(0, p.maxQuantity - (sold.get(p.id) ?? 0)) },
+    );
+  }, [serverProducts, queue, userId]);
+  const lastTicket = useLastTicket<TicketData>();
 
   const money = (value: number) => formatMoney(value, currency);
   const discount = canDiscount ? Number(discountInput || 0) : 0;
@@ -223,6 +240,22 @@ export function PosTerminal({
     );
   }
 
+  // Code-barres scanné (lecteur, caméra ou saisi dans la recherche + Entrée).
+  function scan(code: string): boolean {
+    const id = barcodes[code.trim()];
+    const product = id ? products.find((p) => p.id === id) : undefined;
+    if (!product) {
+      if (id) toast.warning('Ce produit n’est pas disponible à la vente.');
+      return false;
+    }
+    add(product);
+    toast.success(`${product.name} ajouté.`, { duration: 1500 });
+    return true;
+  }
+  useBarcodeWedge((code) => {
+    if (!scan(code)) toast.error(`Code-barres inconnu : ${code}`);
+  });
+
   function resetSale() {
     setLines([]);
     setDiscountInput('');
@@ -271,10 +304,9 @@ export function PosTerminal({
           return;
         }
         setCartOpen(false);
-        setSuccessTicket({
-          ...buildTicket(input, result.data.receipt_number, result.data.sale_id, 'Payé'),
-          total: Number(result.data.total_amount),
-        });
+        const t = { ...buildTicket(input, result.data.receipt_number, result.data.sale_id, 'Payé'), total: Number(result.data.total_amount) };
+        setSuccessTicket(t);
+        saveLastTicket(t);
         setSuccess(result.data);
         resetSale();
         router.refresh();
@@ -324,6 +356,7 @@ export function PosTerminal({
       payload: input,
       info: { total: totals.total, count: totals.itemCount, number },
     });
+    saveLastTicket(ticket);
     setCartOpen(false);
     setOfflineSale({ key, number, total: totals.total, ticket });
     resetSale();
@@ -419,6 +452,12 @@ export function PosTerminal({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && search.trim() && scan(search)) {
+                    e.preventDefault();
+                    setSearch('');
+                  }
+                }}
                 placeholder="Rechercher un plat, une boisson…"
                 aria-label="Rechercher un produit"
                 className="h-12 rounded-full border-transparent bg-card pr-12 pl-12 text-base shadow-card sm:h-13 [&::-webkit-search-cancel-button]:hidden"
@@ -444,7 +483,22 @@ export function PosTerminal({
                 </kbd>
               )}
             </div>
+            <CameraScanButton className="no-print shrink-0" onCode={(code) => !scan(code) && toast.error(`Code-barres inconnu : ${code}`)} />
             <CustomerDisplayButton className="no-print shrink-0" />
+            {lastTicket && (
+              <Button
+                variant="outline"
+                size="lg"
+                className="no-print shrink-0"
+                onClick={() => printLocal(lastTicket)}
+                disabled={printing}
+                aria-label={`Réimprimer le dernier ticket (${lastTicket.receiptNumber})`}
+                title={`Réimprimer le dernier ticket (${lastTicket.receiptNumber})`}
+              >
+                {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />}
+                <span className="hidden xl:inline">Dernier ticket</span>
+              </Button>
+            )}
             {isAdmin && (
               <Button asChild variant="dark" size="lg" className="no-print hidden shrink-0 sm:inline-flex">
                 <Link href="/pos/sales">

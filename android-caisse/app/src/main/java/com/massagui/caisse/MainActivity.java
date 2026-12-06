@@ -1,6 +1,7 @@
 package com.massagui.caisse;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -22,6 +23,10 @@ import android.webkit.WebViewClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -77,6 +82,52 @@ public class MainActivity extends Activity {
         displays = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         displays.registerDisplayListener(displayListener, ui);
         ui.post(this::showCustomer); // l'écran client s'allume dès l'ouverture de l'application
+        if (savedInstanceState == null) checkUpdate();
+    }
+
+    /**
+     * Mise à jour : le site publie /app/version.json. Si une version plus récente
+     * existe, on propose de la télécharger (le navigateur télécharge l'APK ;
+     * Android demande ensuite d'installer). Sans internet : rien ne se passe.
+     */
+    private void checkUpdate() {
+        printQueue.execute(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(ORIGIN + "/app/version.json").openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setUseCaches(false);
+                if (c.getResponseCode() != 200) return;
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject v = new JSONObject(sb.toString());
+                long latest = v.optLong("versionCode", 0);
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                @SuppressWarnings("deprecation")
+                long mine = android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+                if (latest <= mine) return;
+                String name = v.optString("versionName", "");
+                String notes = v.optString("notes", "");
+                String apk = ORIGIN + v.optString("url", "/app/caisse-massagui.apk");
+                ui.post(() -> {
+                    if (isFinishing()) return;
+                    new AlertDialog.Builder(this)
+                        .setTitle("Nouvelle version " + name)
+                        .setMessage((notes.isEmpty() ? "" : notes + "\n\n")
+                            + "Touchez « Télécharger », puis ouvrez le fichier téléchargé pour installer la mise à jour. Vos réglages sont conservés.")
+                        .setPositiveButton("Télécharger", (d, w) -> {
+                            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apk))); } catch (Exception ignored) { }
+                        })
+                        .setNegativeButton("Plus tard", null)
+                        .show();
+                });
+            } catch (Exception ignored) {
+                // pas d'internet ou fichier illisible : on réessaiera au prochain démarrage
+            }
+        });
     }
 
     static void setupWebView(WebView w) {

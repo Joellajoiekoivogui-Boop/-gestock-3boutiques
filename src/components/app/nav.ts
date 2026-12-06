@@ -9,6 +9,7 @@ import {
   type LucideIcon,
   Receipt,
   ScrollText,
+  ScanBarcode,
   ShoppingBasket,
   ListChecks,
   Settings,
@@ -68,6 +69,7 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
   if (admin) {
     catalogue.push({ href: '/admin/products', label: 'Produits', icon: UtensilsCrossed });
     catalogue.push({ href: '/admin/categories', label: 'Catégories', icon: FolderTree });
+    catalogue.push({ href: '/admin/codes-barres', label: 'Codes-barres', icon: ScanBarcode });
     // Les stocks (approvisionnements, ajustements) sont réservés à l'administrateur.
     catalogue.push({ href: '/admin/inventory', label: 'Stocks', icon: Boxes });
   }

@@ -171,6 +171,8 @@ export type CashClosingRow = {
   created_at: string;
 };
 
+export type ProductBarcodeRow = { code: string; product_id: string; shop_id: string; created_at: string };
+
 export type CashierScreen = 'journee' | 'depenses' | 'achats' | 'cloture';
 export type CashierScreensRow = { user_id: string; screens: CashierScreen[]; updated_at: string };
 
@@ -292,6 +294,7 @@ export type Database = {
       expenses: Table<ExpenseRow, never, never>;
       purchase_requests: Table<PurchaseRequestRow, never, never>;
       cash_closings: Table<CashClosingRow, never, never>;
+      product_barcodes: Table<ProductBarcodeRow, { code: string; product_id: string; shop_id?: string }, never>;
       cashier_screens: Table<CashierScreensRow, { user_id: string; screens: CashierScreen[]; updated_at?: string }, { screens?: CashierScreen[]; updated_at?: string }>;
       product_costs: Table<{ product_id: string; cost_price: number; updated_by: string | null; updated_at: string }, never, never>;
       customers: Table<CustomerRow, never, Partial<Pick<CustomerRow, 'name' | 'phone' | 'note' | 'is_active'>>>;

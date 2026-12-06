@@ -4,6 +4,6 @@
     "noUncheckedIndexedAccess": false,
     "incremental": false
   },
-  "include": ["./**/*.ts"],
+  "include": ["./**/*.ts", "../src/lib/thermal/android-pos.d.ts"],
   "exclude": []
 }

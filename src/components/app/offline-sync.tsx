@@ -2,7 +2,7 @@
 
 import { CloudOff, Loader2, RefreshCw, Trash2, TriangleAlert, UploadCloud } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import {
   AlertDialog,
@@ -17,7 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatMoney } from '@/lib/format';
-import { QUEUE_EVENT, readQueue, removeFromQueue, retryItem, syncQueue, type QueueItem } from '@/lib/offline/queue';
+import { QUEUE_EVENT, readQueue, removeFromQueue, restoreQueueFromBackup, retryItem, syncQueue, type QueueItem } from '@/lib/offline/queue';
 
 // État de la connexion, lu sans effet (pas de rendu en cascade).
 function subscribeOnline(cb: () => void) {
@@ -59,6 +59,26 @@ function subscribeQueue(cb: () => void) {
 export const useQueue = () => useSyncExternalStore(subscribeQueue, queueSnapshot, () => EMPTY);
 export { useOnline };
 
+// Dernier ticket (réimpression) : lu seulement dans le navigateur, sans écart d'hydratation.
+const lastRaw = () => {
+  try {
+    return localStorage.getItem('mg-last-ticket');
+  } catch {
+    return null;
+  }
+};
+export function useLastTicket<T>(): T | null {
+  const raw = useSyncExternalStore(subscribeQueue, lastRaw, () => null);
+  return useMemo(() => {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }, [raw]);
+}
+
 const KIND = { sale: 'Vente', expense: 'Dépense', purchase: 'Achat à effectuer' } as const;
 
 function describe(item: QueueItem, currency: string) {
@@ -78,6 +98,9 @@ export function OfflineSync({ userId, currency }: { userId: string; currency: st
   const mine = all.filter((i) => i.userId === userId);
   const waiting = mine.filter((i) => !i.error);
   const refused = mine.filter((i) => i.error);
+  // Enregistrements en attente depuis plus de 24 h : à signaler.
+  const [now] = useState(() => Date.now());
+  const late = waiting.filter((i) => now - new Date(i.createdAt).getTime() > 24 * 3600 * 1000);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [toRemove, setToRemove] = useState<QueueItem | null>(null);
@@ -113,6 +136,9 @@ export function OfflineSync({ userId, currency }: { userId: string; currency: st
         })
         .catch(() => undefined);
     }
+    void restoreQueueFromBackup().then((n) => {
+      if (n) toast.info(`${n} enregistrement(s) hors connexion retrouvé(s) dans la copie de secours.`);
+    });
     const first = setTimeout(sync, 1500);
     const every = setInterval(sync, 30000);
     window.addEventListener('online', sync);
@@ -144,6 +170,8 @@ export function OfflineSync({ userId, currency }: { userId: string; currency: st
 
   const label = refused.length
     ? `${refused.length} refusé${refused.length > 1 ? 's' : ''}`
+    : late.length
+      ? `${late.length} en attente depuis plus de 24 h`
     : !online
       ? `Hors connexion${waiting.length ? ` · ${waiting.length} en attente` : ''}`
       : busy
@@ -156,11 +184,11 @@ export function OfflineSync({ userId, currency }: { userId: string; currency: st
         type="button"
         onClick={() => setOpen(true)}
         className={`no-print fixed bottom-24 left-3 z-40 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold shadow-lg md:bottom-4 ${
-          refused.length ? 'bg-red-600 text-white' : online ? 'bg-forest text-forest-foreground' : 'bg-amber-500 text-black'
+          refused.length || late.length ? 'bg-red-600 text-white' : online ? 'bg-forest text-forest-foreground' : 'bg-amber-500 text-black'
         }`}
         aria-live="polite"
       >
-        {refused.length ? (
+        {refused.length || late.length ? (
           <TriangleAlert className="size-4" aria-hidden />
         ) : !online ? (
           <CloudOff className="size-4" aria-hidden />
@@ -176,6 +204,12 @@ export function OfflineSync({ userId, currency }: { userId: string; currency: st
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="font-serif text-2xl">Enregistrements hors connexion</DialogTitle>
+            {late.length > 0 && (
+              <p className="rounded-lg bg-red-50 p-2 text-sm font-semibold text-red-800">
+                Certains attendent depuis plus de 24 h : connectez cet appareil à internet (wifi ou données) et gardez cette page
+                ouverte. S’ils ne partent toujours pas, prévenez l’administrateur.
+              </p>
+            )}
             <DialogDescription>
               {online
                 ? 'Ils sont envoyés automatiquement. Gardez cette page ouverte jusqu’à la fin de l’envoi.'
