@@ -1240,7 +1240,7 @@ function viewStocks() {
 }
 // Piscine (Nabele Plus 2) : vente à part du restaurant, un ticket par personne,
 // date en très gros caractères.
-const POOL = { journee: { label: 'Journée', price: 50000 }, nuitee: { label: 'Nuitée', price: 70000 } };
+const POOL = { journee: { label: 'Journée', price: 50000, hours: 'de 12h à 18h' }, nuitee: { label: 'Nuitée', price: 70000, hours: 'de 20h à minuit' } };
 function viewPiscine() {
   const ps = state.pool, list = ps.sales, valid = list.filter((x) => !x.cancelled);
   const tot = (f) => valid.filter(f).reduce((n, x) => n + x.q * x.price, 0), ppl = (f) => valid.filter(f).reduce((n, x) => n + x.q, 0);
@@ -1251,7 +1251,7 @@ function viewPiscine() {
     <div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start">
     <div class="panel pad" style="display:grid;gap:14px">
       <h2>Vendre des tickets</h2>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${Object.entries(POOL).map(([id, f]) => `<button type="button" class="btn" data-poolkind="${id}" aria-pressed="${ps.kind === id}" style="min-height:104px;flex-direction:column;border-radius:18px;border-width:2px;${ps.kind === id ? 'background:var(--forest);color:#fff;border-color:var(--forest)' : ''}"><span style="font:700 24px var(--serif)">${f.label}</span><span>${money(f.price)}</span></button>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${Object.entries(POOL).map(([id, f]) => `<button type="button" class="btn" data-poolkind="${id}" aria-pressed="${ps.kind === id}" style="min-height:104px;flex-direction:column;border-radius:18px;border-width:2px;${ps.kind === id ? 'background:var(--forest);color:#fff;border-color:var(--forest)' : ''}"><span style="font:700 24px var(--serif)">${f.label}</span><span>${money(f.price)}</span><span style="font-size:13px;opacity:.8">${f.hours}</span></button>`).join('')}</div>
       <div style="display:flex;align-items:center;justify-content:space-between"><b>Personnes</b><span style="display:flex;align-items:center;gap:10px"><button type="button" class="btn" data-poolq="-1" aria-label="Une personne de moins" style="width:48px;padding:0">${icon('minus')}</button><b style="font-size:30px;min-width:40px;text-align:center">${ps.q}</b><button type="button" class="btn" data-poolq="1" aria-label="Une personne de plus" style="width:48px;padding:0">${icon('plus')}</button></span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${[['cash', 'Espèces'], ['om', 'Orange Money']].map(([m, l]) => `<button type="button" class="btn${ps.pay === m ? ' forest' : ''}" data-poolpay="${m}" aria-pressed="${ps.pay === m}">${l}</button>`).join('')}</div>
       <button type="button" class="btn green" data-poolsell style="min-height:60px;font-size:17px">${icon('printer')} Encaisser ${money(k.price * ps.q)} et imprimer ${ps.q} ticket${ps.q > 1 ? 's' : ''}</button>
@@ -1271,7 +1271,7 @@ async function piscineCanvas(t, S = printSettings) {
   const center = (s, px, bold) => { font(px, bold); g.textAlign = 'center'; g.fillText(s, W / 2, y, W - 2 * M); y += Math.round(px * k * 1.25); };
   const pair = (a, b) => { font(20); g.textAlign = 'left'; g.fillText(a, M, y); g.textAlign = 'right'; g.fillText(b, W - M, y); y += Math.round(20 * k * 1.25); };
   const hr = () => { y += 4; for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2); y += 10; };
-  const now = new Date(), next = new Date(now.getTime() + 86400000);
+  const now = new Date();
   const dd = (d) => d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   await logoReady();
   if (LOGO_IMG.naturalWidth) { const lw = LOGO_IMG.naturalWidth, lh = LOGO_IMG.naturalHeight; g.imageSmoothingEnabled = false; g.drawImage(LOGO_IMG, Math.round((W - lw) / 2), y, lw, lh); g.imageSmoothingEnabled = true; y += lh + 6; }
@@ -1281,7 +1281,7 @@ async function piscineCanvas(t, S = printSettings) {
   let px = S.paper === 80 ? 110 : 76; g.textAlign = 'center';
   for (; px > 24; px -= 2) { g.font = `bold ${px}px Arial, Helvetica, sans-serif`; if (g.measureText(dd(now)).width <= W - 2 * M) break; }
   g.fillText(dd(now), W / 2, y); y += Math.round(px * 1.15);
-  center(t.pool === 'nuitee' ? `Nuit du ${dd(now).slice(0, 5)} au ${dd(next).slice(0, 5)}` : 'Valable ce jour uniquement', 22, t.pool === 'nuitee');
+  center(`Valable ${POOL[t.pool].hours}`, 26, true);
   hr(); pair('Prix', money(t.price)); pair('Ticket', `${t.no}  (${t.i}/${t.n})`); pair('Heure', t.time); pair('Paiement', t.pay === 'om' ? 'Orange Money' : 'Espèces'); pair('Caissier', t.by); hr();
   // QR (démo : il contient le détail du ticket ; dans l'application, le lien de vérification).
   const q = makeQr(`Ticket piscine ${t.no} ${POOL[t.pool].label} ${dd(now)} (${t.i}/${t.n}) - démonstration`), n = q.getModuleCount();

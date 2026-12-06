@@ -1,6 +1,7 @@
 // Ticket de piscine (un par personne) : formule et DATE en très gros caractères,
 // pour un contrôle d'un coup d'œil à l'entrée de la piscine.
 import { formatMoney, plainText } from '@/lib/format';
+import { POOL_HOURS } from '@/lib/pool';
 import type { PrintSettings } from './settings';
 import { logoReady, makeQr } from './ticket';
 
@@ -116,8 +117,7 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
   const d = poolDateParts(t.day);
   center(d.weekday.toUpperCase(), 28, true);
   big(d.short, S.paper === 80 ? 110 : 76);
-  if (t.kind === 'nuitee') center(`Nuit du ${d.short.slice(0, 5)} au ${d.next.slice(0, 5)}`, 22, true);
-  else center('Valable ce jour uniquement', 20);
+  center(`Valable ${POOL_HOURS[t.kind]}`, 26, true);
   hr();
   pair('Prix', formatMoney(t.unitPrice, t.currency));
   pair('Ticket', `${t.number}  (${t.index}/${t.count})`);

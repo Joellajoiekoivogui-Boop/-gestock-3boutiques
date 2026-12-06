@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { todayIn } from '@/lib/dates';
 import { formatMoney } from '@/lib/format';
 import { enqueue } from '@/lib/offline/queue';
-import { POOL_PAYMENT_LABELS, poolTicketNumber, type PoolKind, type PoolPayment, type PoolPrice } from '@/lib/pool';
+import { POOL_HOURS, POOL_PAYMENT_LABELS, poolTicketNumber, type PoolKind, type PoolPayment, type PoolPrice } from '@/lib/pool';
 import { printCanvases, printErrorMessage } from '@/lib/thermal/printers';
 import { poolDateParts, poolTicketCanvas, poolVerifyUrl, type PoolTicket } from '@/lib/thermal/pool-ticket';
 import type { Recap } from '@/lib/thermal/recap';
@@ -294,6 +294,7 @@ export function PoolDesk({
                   >
                     <span className="font-serif text-2xl font-bold">{p.label}</span>
                     <span className="text-lg font-semibold tabular-nums">{money(p.price)}</span>
+                    <span className="text-sm opacity-80">{POOL_HOURS[p.kind]}</span>
                   </button>
                 ))}
               </div>

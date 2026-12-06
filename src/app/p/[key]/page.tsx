@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { todayIn } from '@/lib/dates';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { POOL_HOURS } from '@/lib/pool';
 import { poolDateParts } from '@/lib/thermal/pool-ticket';
 
 // Page PUBLIQUE ouverte en scannant le QR code d'un ticket de piscine : dit si
@@ -87,11 +88,7 @@ export default async function VerifyPoolTicketPage({ params }: { params: Promise
         <p className="my-2 rounded-lg bg-black py-2 text-2xl font-bold text-white">{t.label.toUpperCase()}</p>
         <p className="text-lg font-bold capitalize">{d.weekday}</p>
         <p className="text-5xl font-extrabold tabular-nums">{d.short}</p>
-        {t.kind === 'nuitee' && (
-          <p className="mt-1 font-semibold">
-            Nuit du {d.short.slice(0, 5)} au {d.next.slice(0, 5)}
-          </p>
-        )}
+        <p className="mt-1 text-lg font-bold">Valable {POOL_HOURS[t.kind as keyof typeof POOL_HOURS]}</p>
         <dl className="mt-4 grid grid-cols-2 gap-y-1 text-left text-sm">
           <dt>Ticket</dt>
           <dd className="text-right font-semibold">{t.ticket_number}</dd>

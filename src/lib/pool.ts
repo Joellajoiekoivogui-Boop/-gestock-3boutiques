@@ -12,6 +12,9 @@ export const POOL_DEFAULT_PRICES: PoolPrice[] = [
   { kind: 'nuitee', label: 'Nuitée', price: 70000 },
 ];
 
+// Horaires d'accès imprimés sur le ticket.
+export const POOL_HOURS: Record<PoolKind, string> = { journee: 'de 12h à 18h', nuitee: 'de 20h à minuit' };
+
 export const POOL_PAYMENT_LABELS: Record<PoolPayment, string> = { cash: 'Espèces', orange_money: 'Orange Money' };
 
 export function canUsePool(profile: { role: string; shop_id?: string | null }): boolean {
