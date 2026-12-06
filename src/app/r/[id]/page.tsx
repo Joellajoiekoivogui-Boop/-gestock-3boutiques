@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { formatAmount, formatDateTime, formatMoney } from '@/lib/format';
 import { RECEIPT_STATUS_LABELS } from '@/lib/receipt';
+import { VerifyNotice, VerifyShell } from '@/components/verify/verify-ui';
+import { ReceiptView, type ReceiptRow, type ReceiptVerdict } from '../receipt-view';
 
 // Page PUBLIQUE de vérification d'un reçu, ouverte en scannant le QR code du ticket.
 // Elle ne montre que ce reçu (pas la caisse, aucun lien vers l'application) et
@@ -20,44 +22,20 @@ function maskName(name: string): string {
   return `${parts[0]} ${parts[parts.length - 1]?.[0] ?? ''}.`;
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Invalid({ title = 'Reçu introuvable', message, wait = false }: { title?: string; message: string; wait?: boolean }) {
   return (
-    <main className="mx-auto min-h-dvh max-w-md bg-background px-4 py-8 text-foreground">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo-massagui.jpg" alt="Massagui et Fils" className="mx-auto mb-4 h-auto w-56" />
-      {children}
-    </main>
+    <VerifyShell eyebrow="Vérification de reçu">
+      <VerifyNotice tone={wait ? 'wait' : 'bad'} title={title} text={message} />
+    </VerifyShell>
   );
-}
-
-function Invalid({ message }: { message: string }) {
-  return (
-    <Shell>
-      <h1 className="mb-3 font-serif text-2xl font-semibold">Reçu introuvable</h1>
-      <p className="rounded-xl bg-red-50 p-4 font-semibold text-red-800">{message}</p>
-    </Shell>
-  );
-}
-
-function Row({ a, b, strong }: { a: React.ReactNode; b: React.ReactNode; strong?: boolean }) {
-  return (
-    <div className={`flex justify-between gap-3 ${strong ? 'font-bold' : ''}`}>
-      <span>{a}</span>
-      <span className="text-right tabular-nums">{b}</span>
-    </div>
-  );
-}
-
-function Rule() {
-  return <hr className="my-3 border-0 border-t border-dashed border-black/40" />;
 }
 
 export default async function VerifyReceiptPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return <Invalid message="Ce QR code ne correspond à aucun reçu de Massagui et Fils." />;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return <Invalid title="QR code inconnu" message="Ce QR code ne correspond à aucun reçu de Massagui et Fils." />;
 
   const db = createAdminClient();
-  if (!db) return <Invalid message="La vérification des reçus n’est pas disponible pour le moment. Réessayez plus tard." />;
+  if (!db) return <Invalid wait title="Vérification indisponible" message="La vérification des reçus n’est pas disponible pour le moment. Réessayez plus tard." />;
 
   const columns =
     'id, receipt_number, cashier_name, subtotal, discount_amount, total_amount, refunded_amount, payment_method_label, payment_status, sale_status, created_at, customer_name, paid_at, settled_payment_label, shop_id';
@@ -79,10 +57,13 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
   if (saleRes.error || itemsRes.error) {
     console.error('[verification recu]', saleRes.error ?? itemsRes.error);
   }
-  if (saleRes.error || itemsRes.error) return <Invalid message="La vérification a échoué. Réessayez dans un instant." />;
+  if (saleRes.error || itemsRes.error) return <Invalid wait title="Vérification impossible" message="La vérification a échoué. Réessayez dans un instant." />;
   if (!sale)
     return (
-      <Invalid message="Ce reçu n’est pas (encore) enregistré. Si la vente a été faite sans internet, elle apparaîtra ici dès que la caisse aura retrouvé la connexion." />
+      <Invalid
+        wait
+        title="Pas encore enregistré"
+        message="Ce reçu n’est pas (encore) enregistré. Si la vente a été faite sans internet, elle apparaîtra ici dès que la caisse aura retrouvé la connexion." />
     );
 
   const shop = sale.shop_id ? (await db.from('shops').select('name').eq('id', sale.shop_id).maybeSingle()).data : null;
@@ -91,61 +72,54 @@ export default async function VerifyReceiptPage({ params }: { params: Promise<{ 
   const tz = settingsRes.data?.timezone ?? 'Africa/Conakry';
   const money = (v: number) => formatMoney(v, currency);
   const items = itemsRes.data ?? [];
-  const count = items.reduce((n, i) => n + Number(i.quantity), 0);
   const [date, time] = formatDateTime(sale.created_at, tz).split(' ');
   const cancelled = sale.sale_status === 'cancelled';
   const pending = sale.payment_status === 'pending' && !cancelled;
+  const owed = Number(sale.total_amount) - Number(sale.refunded_amount);
+  const verdict: ReceiptVerdict = cancelled ? 'cancelled' : pending ? 'credit' : sale.sale_status === 'refunded' ? 'refunded' : 'ok';
+  const issuer = `${name}${shop?.name ? ` — ${shop.name.replace(/ /g, '\u00a0')}` : ''}`;
+  const verdictText = {
+    ok: `Émis par ${issuer}`,
+    credit: `Authentique · reste ${money(owed)} à payer`,
+    refunded: 'Authentique · la vente a été remboursée',
+    cancelled: 'Ce reçu n’est plus valable',
+  }[verdict];
+
+  const rows: ReceiptRow[] = [];
+  if (Number(sale.discount_amount) > 0) {
+    rows.push({ label: 'Sous-total', value: money(sale.subtotal) }, { label: 'Remise', value: `−${money(sale.discount_amount)}` });
+  }
+  rows.push({ label: 'Total', value: money(sale.total_amount), strong: true });
+  if (Number(sale.refunded_amount) > 0) rows.push({ label: 'Remboursé', value: `−${money(sale.refunded_amount)}` });
+  rows.push({ label: 'Paiement', value: sale.payment_method_label });
+  if (sale.customer_name) rows.push({ label: 'Client', value: maskName(sale.customer_name) });
+  if (pending) rows.push({ label: 'Reste à payer', value: money(owed), strong: true, tone: 'warn' });
+  else if (sale.settled_payment_label && sale.paid_at)
+    rows.push({ label: 'Crédit réglé', value: `le ${formatDateTime(sale.paid_at, tz).split(' ')[0]} (${sale.settled_payment_label})`, tone: 'ok' });
+  else rows.push({ label: 'Statut', value: RECEIPT_STATUS_LABELS[sale.sale_status], tone: cancelled ? undefined : 'ok' });
 
   return (
-    <Shell>
-      {cancelled ? (
-        <p className="mb-4 rounded-xl bg-red-50 p-3 font-semibold text-red-800">⚠ Ce reçu a été ANNULÉ. Il n’est plus valable.</p>
-      ) : (
-        <p className="mb-4 rounded-xl bg-emerald-50 p-3 font-semibold text-emerald-900">
-          ✓ Reçu authentique émis par {name}
-          {shop?.name ? ` — ${shop.name}` : ''}
-        </p>
-      )}
-      <article className="rounded-2xl border bg-white p-4 font-mono text-sm leading-relaxed text-black shadow-xs">
-        <Row a="Reçu" b={<b>{sale.receipt_number}</b>} />
-        <Row a="Date" b={<b>{date}</b>} />
-        <Row a="Heure" b={<b>{time}</b>} />
-        <Row a="Caissier" b={sale.cashier_name} />
-        <Rule />
-        <p className="mb-1 font-bold">
-          Achats ({count} article{count > 1 ? 's' : ''})
-        </p>
-        <ul className="space-y-1.5">
-          {items.map((i) => (
-            <li key={i.id}>
-              <p className="break-words">{i.product_name}</p>
-              <Row a={`${i.quantity} x ${formatAmount(i.unit_price)}`} b={formatAmount(i.line_total)} />
-            </li>
-          ))}
-        </ul>
-        <Rule />
-        {Number(sale.discount_amount) > 0 && (
-          <>
-            <Row a="Sous-total" b={money(sale.subtotal)} />
-            <Row a="Remise" b={`−${money(sale.discount_amount)}`} />
-          </>
-        )}
-        <Row a="TOTAL" b={money(sale.total_amount)} strong />
-        {Number(sale.refunded_amount) > 0 && <Row a="Remboursé" b={`−${money(sale.refunded_amount)}`} />}
-        <Row a="Paiement" b={sale.payment_method_label} />
-        {sale.customer_name && <Row a="Client" b={maskName(sale.customer_name)} />}
-        <Rule />
-        {pending ? (
-          <Row a="Reste à payer (crédit)" b={money(Number(sale.total_amount) - Number(sale.refunded_amount))} strong />
-        ) : sale.settled_payment_label && sale.paid_at ? (
-          <Row a="Crédit réglé" b={`le ${formatDateTime(sale.paid_at, tz).split(' ')[0]} (${sale.settled_payment_label})`} strong />
-        ) : (
-          <Row a="Statut" b={RECEIPT_STATUS_LABELS[sale.sale_status]} strong />
-        )}
-      </article>
-      <p className="mt-4 text-center text-xs text-muted-foreground">
-        Informations lues en direct dans le registre des ventes de {name}.
-      </p>
-    </Shell>
+    <VerifyShell
+      eyebrow="Vérification de reçu"
+      footnote={`Vérifié le ${formatDateTime(new Date().toISOString(), tz)} — lu en direct dans le registre des ventes.`}
+    >
+      <ReceiptView
+        verdict={verdict}
+        verdictText={verdictText}
+        number={sale.receipt_number}
+        total={money(sale.total_amount)}
+        date={date ?? ''}
+        time={time ?? ''}
+        shop={shop?.name}
+        cashier={sale.cashier_name}
+        lines={items.map((i) => ({
+          key: i.id,
+          name: i.product_name,
+          detail: `${i.quantity} × ${formatAmount(i.unit_price)}`,
+          amount: formatAmount(i.line_total),
+        }))}
+        rows={rows}
+      />
+    </VerifyShell>
   );
 }

@@ -4,28 +4,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#022042">
 <title>Vérification du reçu — Massagui et Fils</title>
 <style>
-  :root { color-scheme: light; --ink: #10231b; --muted: #5b6b63; --line: #dfe5e1; --ok-bg: #e3f4ea; --ok: #0d5c36; --warn: #9a5b00; }
+  @font-face { font-family: Montserrat; font-weight: 800; font-display: swap; src: url(demo-fonts/montserrat-latin-800-normal.woff2) format('woff2'); }
+  @font-face { font-family: Montserrat; font-weight: 700; font-display: swap; src: url(demo-fonts/montserrat-latin-700-normal.woff2) format('woff2'); }
+  @font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(demo-fonts/inter-latin-400-normal.woff2) format('woff2'); }
+  @font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(demo-fonts/inter-latin-600-normal.woff2) format('woff2'); }
+  @font-face { font-family: Inter; font-weight: 700; font-display: swap; src: url(demo-fonts/inter-latin-700-normal.woff2) format('woff2'); }
+  :root { color-scheme: light; --navy: #022042; --navy2: #0b3a6e; --cyan: #17b7e6; --cyan-ink: #021a36; --cyan-light: #5fd3f3; --strong: #0b6e9c;
+    --bg: #eef4fa; --muted: #5b6878; --line: #dbe3ec; --ok: #10b981; --warn: #f59e0b; --info: #0ea5e9; --bad: #dc2626; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #f3f5f4; color: var(--ink); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 440px; margin: 0 auto; padding: 24px 16px 40px; }
-  .logo { display: block; width: 180px; max-width: 60%; height: auto; margin: 0 auto 14px; }
-  .ok { background: var(--ok-bg); color: var(--ok); border-radius: 12px; padding: 10px 14px; font-weight: 600; margin: 0 0 14px; }
-  .bad { background: #fdecea; color: #8a1c12; border-radius: 12px; padding: 12px 14px; font-weight: 600; }
-  .ticket { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .row { display: flex; justify-content: space-between; gap: 12px; }
-  .row span:last-child { text-align: right; }
-  .name { margin-top: 6px; }
-  .sec { font-weight: 700; margin: 6px 0 2px; }
-  .total { font-size: 16px; }
-  .owe { color: var(--warn); }
-  hr { border: 0; border-top: 1px dashed #9aa; margin: 10px 0; }
-  .note { color: var(--muted); font-size: 13px; }
+  body { margin: 0; background: var(--bg); color: var(--navy); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .hero { position: relative; overflow: hidden; background: var(--navy); color: #fff; text-align: center; padding: 24px 16px 96px; }
+  .hero svg { position: absolute; left: 0; right: 0; width: 100%; height: 64px; }
+  .logo { display: inline-block; background: #fff; border-radius: 16px; padding: 8px; box-shadow: 0 10px 20px rgba(0,0,0,.25); position: relative; }
+  .logo img { display: block; width: 176px; height: auto; }
+  .eyebrow { position: relative; margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .25em; text-transform: uppercase; color: var(--cyan-light); }
+  main { position: relative; max-width: 448px; margin: -80px auto 0; padding: 0 16px 40px; }
+  .card { background: #fff; border-radius: 24px; box-shadow: 0 20px 25px -5px rgba(2,32,66,.1), 0 8px 10px -6px rgba(2,32,66,.1); }
+  .verdict { padding: 24px; text-align: center; }
+  .badge { display: grid; place-items: center; width: 96px; height: 96px; margin: 0 auto 12px; border-radius: 50%; color: #fff; box-shadow: 0 0 0 8px rgba(255,255,255,.7), 0 18px 30px -8px var(--c); background: var(--c); }
+  .badge svg { width: 56px; height: 56px; }
+  h1 { margin: 0; font: 800 30px/1.2 Montserrat, Inter, sans-serif; color: var(--navy); }
+  .verdict p { margin: 4px 0 0; color: var(--muted); font-weight: 500; }
+  .pill-demo { display: inline-block; margin-top: 12px !important; background: #fef3c7; color: #78350f !important; font-size: 12px; font-weight: 700 !important; padding: 4px 12px; border-radius: 999px; }
+  .ticket { margin-top: 20px; overflow: hidden; position: relative; }
+  .ticket.dim { opacity: .8; }
+  .head { background: linear-gradient(135deg, var(--navy), var(--navy2)); color: #fff; text-align: center; padding: 20px 24px 24px; }
+  .kicker { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; color: var(--cyan-light); }
+  .num { display: inline-block; margin-top: 12px; background: var(--cyan); color: var(--cyan-ink); font-weight: 800; letter-spacing: .03em; padding: 6px 20px; border-radius: 999px; }
+  .lbl { margin: 16px 0 0; font-size: 14px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: rgba(255,255,255,.8); }
+  .total { margin: 0; font: 800 clamp(32px, 11vw, 48px)/1.2 Montserrat, Inter, sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .total.strike { text-decoration: line-through; text-decoration-color: #f87171; }
+  .when { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 6px 16px; border-radius: 999px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); font-size: 14px; font-weight: 700; }
+  .when svg { width: 16px; height: 16px; color: var(--cyan-light); }
+  .perf { position: relative; height: 0; }
+  .perf::before, .perf::after { content: ''; position: absolute; top: -14px; width: 28px; height: 28px; border-radius: 50%; background: var(--bg); }
+  .perf::before { left: -14px; } .perf::after { right: -14px; }
+  .perf span { position: absolute; left: 24px; right: 24px; top: 0; border-top: 2px dashed var(--line); }
+  .items { padding: 24px 24px 8px; }
+  .sec { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  li b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  li small { color: var(--muted); font-size: 14px; }
+  li .amt { flex-shrink: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+  dl { margin: 0 16px 16px; padding: 12px 16px; background: var(--bg); border-radius: 16px; font-size: 14px; }
+  dl div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+  dt { color: var(--muted); } dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  dl .big { font-size: 16px; font-weight: 700; } dl .big dt { color: var(--navy); }
+  .warn dd { color: #b45309; } .ok dd { color: #047857; }
+  .notice { padding: 24px; text-align: center; }
+  .notice .badge { width: 80px; height: 80px; box-shadow: 0 10px 15px -3px rgba(0,0,0,.15); }
+  .notice .badge svg { width: 44px; height: 44px; }
+  .notice h1 { font-size: 24px; } .notice p { color: var(--muted); }
+  footer { max-width: 448px; margin: 0 auto; padding: 0 16px 32px; text-align: center; font-size: 12px; color: var(--muted); }
+  footer b { display: inline-flex; align-items: center; gap: 6px; color: rgba(2,32,66,.7); }
+  footer svg { width: 16px; height: 16px; color: var(--strong); }
+  footer p { margin: 4px 0 0; }
 </style>
 </head>
 <body>
-<main id="recu" aria-live="polite"><p>Chargement du reçu…</p></main>
+<div class="hero">
+  <svg aria-hidden="true" viewBox="0 0 400 60" preserveAspectRatio="none" style="bottom:12px;color:rgba(23,183,230,.3)"><path fill="currentColor" d="M0 35 C 70 10, 130 55, 210 32 S 330 8, 400 30 V60 H0 Z"/></svg>
+  <svg aria-hidden="true" viewBox="0 0 400 60" preserveAspectRatio="none" style="bottom:0;color:#eef4fa"><path fill="currentColor" d="M0 30 C 60 0, 120 60, 200 30 S 340 0, 400 30 V60 H0 Z"/></svg>
+  <span class="logo"><img src="logo-massagui.jpg" alt="Massagui et Fils"></span>
+  <p class="eyebrow">Vérification de reçu</p>
+</div>
+<main id="recu" aria-live="polite"><section class="card notice"><p>Chargement du reçu…</p></section></main>
+<footer><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg> Vérification officielle Massagui et Fils</b>
+<p>Démonstration : ce reçu d’exemple n’a pas de valeur. Dans la vraie application, cette page lit le reçu dans le registre des ventes (et indique si la dette a été réglée depuis).</p></footer>
 <script>
 // Page autonome de vérification d'un reçu, ouverte en scannant le QR code du ticket.
 // Elle n'ouvre PAS la caisse : elle ne montre que le reçu, sur n'importe quel téléphone.
@@ -34,13 +84,20 @@
 //   paiement : c (espèces), o (Orange Money), k (crédit), ou en deux parties « c50000k55000 »
 //   articles : « p2x2-p13x1 » (code produit × quantité)
 // Catalogue de la démo (code produit -> [nom, prix]), identique à celui de demo.html (les deux boutiques).
-const CATALOG = {"p0":["Attiéké poisson braisé",60000],"p1":["Fouti au poisson",40000],"p2":["Poulet yassa",55000],"p3":["Riz gras au poulet",45000],"p4":["Sauce feuille de manioc",35000],"p5":["Pizza margherita",70000],"p6":["Salade composée",30000],"p7":["Spaghetti bolognaise",50000],"p8":["Steak frites",85000],"p9":["Café expresso",10000],"p10":["Coca-Cola 33 cl",12000],"p11":["Eau minérale 1,5 L",10000],"p12":["Jus de bissap",15000],"p13":["Jus de gingembre",15000],"p14":["Crêpe au chocolat",25000],"p15":["Salade de fruits",20000],"p16":["Croissant",8000],"p17":["Omelette complète",30000],"q0":["Riz sauce arachide",35000],"q1":["Poulet braisé",50000],"q2":["Poisson braisé",55000],"q3":["Hamburger frites",45000],"q4":["Café expresso",12000],"q5":["Coca-Cola 33 cl",13000],"q6":["Eau minérale 1,5 L",10000],"q7":["Jus de baobab",15000],"q8":["Beignets",5000],"q9":["Thé à la menthe",8000]};
+const CATALOG = {"p0":["Poisson braisé 150 000",150000],"p1":["Poisson braisé 130 000",130000],"p2":["Poisson braisé 120 000",120000],"p3":["Poisson braisé 100 000",100000],"p4":["Poisson braisé 80 000",80000],"p5":["Poulet entier",140000],"p6":["Demi-poulet",70000],"p7":["Cuisse de poulet",60000],"p8":["Chawarma poulet",25000],"p9":["Chawarma viande",40000],"p10":["Soupe",40000],"p11":["Foufou banane",50000],"p12":["Spaghetti (pilon)",20000],"p13":["Café expresso",10000],"p14":["Coca-Cola 33 cl",12000],"p15":["Eau minérale 1,5 L",10000],"p16":["Jus de bissap",15000],"p17":["Jus de gingembre",15000],"q0":["Poisson braisé 150 000",150000],"q1":["Poisson braisé 130 000",130000],"q2":["Poisson braisé 120 000",120000],"q3":["Poisson braisé 100 000",100000],"q4":["Poisson braisé 80 000",80000],"q5":["Poulet entier",140000],"q6":["Demi-poulet",70000],"q7":["Cuisse de poulet",60000],"q8":["Chawarma poulet",25000],"q9":["Chawarma viande",40000],"q10":["Soupe",40000],"q11":["Foufou banane",50000],"q12":["Spaghetti (pilon)",20000],"q13":["Café expresso",12000],"q14":["Coca-Cola 33 cl",13000],"q15":["Eau minérale 1,5 L",10000],"q16":["Jus de baobab",15000],"q17":["Beignets",5000],"q18":["Thé à la menthe",8000]};
 const SHOPS = ['Nabele Plus 1', 'Nabele Plus 2'];
 const PAY = { c: 'Espèces', o: 'Orange Money', k: 'Crédit (dette)' };
-const fmt = (v) => new Intl.NumberFormat('fr-FR').format(v).replace(/\s/g, ' ');
-const money = (v) => fmt(v) + ' GNF';
+const fmt = (v) => new Intl.NumberFormat('fr-FR').format(v).replace(/\s/g, ' ');
+const money = (v) => fmt(v) + ' GNF';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const row = (a, b, cls = '') => `<div class="row ${cls}"><span>${a}</span><span>${b}</span></div>`;
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  ok: svg('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
+  credit: svg('<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/>'),
+  bad: svg('<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>'),
+  clock: svg('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
+};
+const row = (a, b, cls = '') => `<div class="${cls}"><dt>${a}</dt><dd>${b}</dd></div>`;
 
 function parse(raw) {
   const [n, m, st, si, pay, items] = String(raw).split('.');
@@ -53,7 +110,7 @@ function parse(raw) {
   });
   return {
     n, total: Number(m), shop: SHOPS[Number(si)] || '', parts, lines,
-    date: `${st.slice(6, 8)}/${st.slice(4, 6)}/${st.slice(0, 4)}`, time: `${st.slice(8, 10)}h${st.slice(10, 12)}`,
+    date: `${st.slice(6, 8)}/${st.slice(4, 6)}/${st.slice(0, 4)}`, time: `${st.slice(8, 10)}:${st.slice(10, 12)}`,
   };
 }
 
@@ -62,30 +119,42 @@ function show() {
   // Le QR met les données après « ?v= » ; on accepte aussi « #v= » (anciens tickets).
   const raw = new URLSearchParams(location.search).get('v') || (location.hash.startsWith('#v=') ? location.hash.slice(3) : '');
   const r = raw ? parse(raw) : null;
-  const logo = '<img class="logo" src="demo-logo.jpg" alt="Massagui et Fils">';
   if (!r) {
-    document.title = 'Reçu illisible';
-    el.innerHTML = `${logo}<h1 style="font-family:Georgia,serif;font-size:26px">Reçu illisible</h1><p class="bad">Ce QR code ne correspond à aucun reçu de Massagui et Fils.</p>`;
+    document.title = 'QR code inconnu';
+    el.innerHTML = `<section class="card notice"><span class="badge" style="--c:var(--bad)">${ICON.bad}</span><h1>QR code inconnu</h1><p>Ce QR code ne correspond à aucun reçu de Massagui et Fils.</p></section>`;
     return;
   }
-  const nArt = r.lines.reduce((t, l) => t + l.q, 0);
+  const nLines = r.lines.length;
   const split = r.parts.length > 1;
   const owe = r.parts.filter((x) => x.c === 'k').reduce((t, x) => t + (x.a || r.total), 0);
+  const v = owe
+    ? { c: 'var(--warn)', icon: ICON.credit, title: 'Crédit en cours', text: `Authentique · reste ${money(owe)} à payer` }
+    : { c: 'var(--ok)', icon: ICON.ok, title: 'Reçu authentique', text: `Émis par Massagui et Fils${r.shop ? ' — ' + esc(r.shop).replace(/ /g, '&nbsp;') : ''}` };
   const payRows = split
     ? r.parts.map((x) => row(x.c === 'k' ? 'Reste à crédit' : PAY[x.c], money(x.a))).join('')
     : row('Paiement', esc(r.parts[0].c === 'k' ? 'Crédit' : PAY[r.parts[0].c]));
   document.title = 'Reçu ' + r.n + ' — Massagui et Fils';
-  el.innerHTML = `${logo}
-    <p class="ok">✓ Reçu émis par Massagui et Fils${r.shop ? ' — ' + esc(r.shop) : ''}</p>
-    <div class="ticket">
-      ${row('Reçu', '<b>' + esc(r.n) + '</b>')}${row('Date', '<b>' + esc(r.date) + '</b>')}${row('Heure', '<b>' + esc(r.time) + '</b>')}<hr>
-      <div class="sec">Achats (${nArt} article${nArt > 1 ? 's' : ''})</div>
-      ${r.lines.map((l) => `<div class="name">${esc(l.name)}</div>${row(l.q + ' x ' + fmt(l.price), fmt(l.q * l.price))}`).join('')}<hr>
-      ${row('<b>TOTAL</b>', '<b>' + money(r.total) + '</b>', 'total')}
-      ${split ? '<div class="sec">Paiement en deux parties</div>' : ''}${payRows}
-      ${owe ? row('<b>Reste à payer</b>', '<b>' + money(owe) + '</b>', 'owe') : ''}
-    </div>
-    <p class="note">Démonstration : ce reçu d’exemple n’a pas de valeur. Dans la vraie application, cette page vérifiera le reçu dans la base de données (et indiquera si la dette a été réglée depuis).</p>`;
+  el.innerHTML = `
+    <section class="card verdict"><span class="badge" style="--c:${v.c}">${v.icon}</span><h1>${v.title}</h1><p>${v.text}</p><p class="pill-demo">Exemple de démonstration</p></section>
+    <article class="card ticket">
+      <div class="head">
+        <p class="kicker">Reçu${r.shop ? ' · ' + esc(r.shop) : ''}</p>
+        <span class="num">N° ${esc(r.n)}</span>
+        <p class="lbl">Total</p>
+        <p class="total">${money(r.total)}</p>
+        <span class="when">${ICON.clock} ${esc(r.date)} à ${esc(r.time)}</span>
+      </div>
+      <div class="perf"><span></span></div>
+      <div class="items">
+        <p class="sec">Achats · ${nLines} ligne${nLines > 1 ? 's' : ''}</p>
+        <ul>${r.lines.map((l) => `<li><div><b>${esc(l.name)}</b><small>${l.q} × ${fmt(l.price)}</small></div><span class="amt">${fmt(l.q * l.price)}</span></li>`).join('')}</ul>
+      </div>
+      <dl>
+        ${row('Total', money(r.total), 'big')}
+        ${payRows}
+        ${owe ? row('Reste à payer', money(owe), 'big warn') : row('Statut', 'Payé', 'ok')}
+      </dl>
+    </article>`;
 }
 show();
 </script>
