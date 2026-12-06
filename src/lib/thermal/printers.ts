@@ -147,14 +147,19 @@ async function printImage(cv: HTMLCanvasElement | HTMLCanvasElement[], S: PrintS
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(frame);
   // Plusieurs tickets (un par personne) : une seule fenêtre d'impression.
-  const images = (Array.isArray(cv) ? cv : [cv]).map((c) => c.toDataURL('image/png'));
+  const list = Array.isArray(cv) ? cv : [cv];
+  const images = list.map((c) => c.toDataURL('image/png'));
+  // Hauteur de page EXACTE en mm : « 58mm auto » n'est pas une valeur valable
+  // pour @page (le navigateur l'ignore et envoie une page A4/Letter, que le
+  // service d'impression Android réduit ou coupe — le QR, en bas, disparaissait).
+  const pageMm = Math.ceil(Math.max(...list.map((c) => (c.height * mm) / c.width))) + 2;
   const copies = images
     .flatMap((src) => Array.from({ length: Math.max(1, Math.min(5, S.copies)) }, () => `<img src="${src}" alt="">`))
     .join('');
   const doc = frame.contentWindow!.document;
   doc.open();
   doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu</title><style>
-    @page { size: ${S.paper}mm auto; margin: 0; }
+    @page { size: ${S.paper}mm ${pageMm}mm; margin: 0; }
     html, body { margin: 0; padding: 0; background: #fff; }
     img { display: block; width: ${mm}mm; height: auto; margin: 0 auto; image-rendering: pixelated; page-break-after: always; }
   </style></head><body>${copies}</body></html>`);

@@ -902,10 +902,12 @@ async function printBrowser(sale) {
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(frame);
   const copies = Array.from({ length: Math.max(1, Math.min(5, printSettings.copies)) }, () => `<img src="${cv.toDataURL('image/png')}" alt="">`).join('');
+  // Hauteur de page exacte (« 58mm auto » n'est pas valable : le navigateur enverrait une page A4/Letter).
+  const pageMm = Math.ceil((cv.height * mm) / cv.width) + 2;
   const doc = frame.contentWindow.document;
   doc.open();
   doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu ${sale.no}</title><style>
-    @page { size: ${printSettings.paper}mm auto; margin: 0; }
+    @page { size: ${printSettings.paper}mm ${pageMm}mm; margin: 0; }
     html, body { margin: 0; padding: 0; background: #fff; }
     img { display: block; width: ${mm}mm; height: auto; margin: 0 auto; image-rendering: pixelated; page-break-after: always; }
   </style></head><body>${copies}</body></html>`);
@@ -1301,13 +1303,15 @@ async function printPool(sale) {
   const k = getPrinter(), copies = printSettings.copies; printSettings.copies = 1;
   try {
     if (k === 'zcs' || k === 'bt') { for (const t of tickets) await (k === 'zcs' ? printZcs(t) : printBluetooth(t)); return; }
-    const imgs = []; for (const t of tickets) imgs.push((await piscineCanvas(t)).toDataURL('image/png'));
+    const cvs = []; for (const t of tickets) cvs.push(await piscineCanvas(t));
+    const imgs = cvs.map((c) => c.toDataURL('image/png'));
     const mm = printSettings.paper === 80 ? 72 : 48;
+    const pageMm = Math.ceil(Math.max(...cvs.map((c) => (c.height * mm) / c.width))) + 2;
     document.getElementById('receipt-frame')?.remove();
     const frame = document.createElement('iframe'); frame.id = 'receipt-frame'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
     frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'; document.body.appendChild(frame);
     const doc = frame.contentWindow.document; doc.open();
-    doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Tickets piscine</title><style>@page { size: ${printSettings.paper}mm auto; margin: 0; } html, body { margin: 0; } img { display: block; width: ${mm}mm; margin: 0 auto; image-rendering: pixelated; page-break-after: always; }</style></head><body>${imgs.map((src) => `<img src="${src}" alt="">`).join('')}</body></html>`);
+    doc.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Tickets piscine</title><style>@page { size: ${printSettings.paper}mm ${pageMm}mm; margin: 0; } html, body { margin: 0; } img { display: block; width: ${mm}mm; margin: 0 auto; image-rendering: pixelated; page-break-after: always; }</style></head><body>${imgs.map((src) => `<img src="${src}" alt="">`).join('')}</body></html>`);
     doc.close(); await sleep(300); frame.contentWindow.focus(); frame.contentWindow.print();
   } finally { printSettings.copies = copies; }
 }
