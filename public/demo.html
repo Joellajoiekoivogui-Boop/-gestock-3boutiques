@@ -349,6 +349,8 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
   .acts { justify-content: stretch; } .acts .btn { flex: 1; }
 }
 .print-only { display: none; }
+.poolwrap > * { min-width: 0; }
+.poolwrap .btn { white-space: normal; min-width: 0; text-align: center; }
 #ach-form { display: grid; grid-template-columns: 1fr 160px; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
 #ach-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
 #ach-form input[type=text], #ach-form select { width: 100%; min-width: 0; height: 48px; border: 1px solid var(--input); border-radius: 999px; padding: 0 16px; font: inherit; background: var(--card); color: var(--ink); }
@@ -520,6 +522,7 @@ const hadCredit = (s) => creditPart(s) > 0;
 const sumDue = (rows) => rows.reduce((t, s) => t + due(s), 0);
 const payText = (s) => (s.pay === 'other' && s.parts ? s.parts.map((x) => `${PART_LABEL[x.m]} ${fmt(x.a)}`).join(' + ') : payLabel(s.pay));
 const ICONS = {
+  more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   waves: '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
   list: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
@@ -1248,7 +1251,7 @@ function viewPiscine() {
   const tile = (label, a, b = '') => `<div style="background:var(--muted);border-radius:14px;padding:12px"><div style="color:var(--muted-ink);font-size:13px">${label}</div><b style="font-size:20px">${a}</b>${b ? `<div style="font-size:13px">${b}</div>` : ''}</div>`;
   return `<div class="page">
     <div class="phead"><div><h1>Piscine</h1><p>Nabele Plus 2 · tickets vendus à part du restaurant, un ticket par personne.</p></div></div>
-    <div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start">
+    <div class="poolwrap" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));align-items:start">
     <div class="panel pad" style="display:grid;gap:14px">
       <h2>Vendre des tickets</h2>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${Object.entries(POOL).map(([id, f]) => `<button type="button" class="btn" data-poolkind="${id}" aria-pressed="${ps.kind === id}" style="min-height:104px;flex-direction:column;border-radius:18px;border-width:2px;${ps.kind === id ? 'background:var(--forest);color:#fff;border-color:var(--forest)' : ''}"><span style="font:700 24px var(--serif)">${f.label}</span><span>${money(f.price)}</span><span style="font-size:13px;opacity:.8">${f.hours}</span></button>`).join('')}</div>
@@ -1466,14 +1469,23 @@ function viewImpression() {
 
 function renderBottom() {
   const admin = isAdminRole();
-  const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits'], ['bord', 'board', 'Tableau']] : [['ventes', 'receipt', 'Ventes'], ['achats', 'list', 'Achats']];
-  const right = admin ? [['achats', 'list', 'Achats'], ['produits', 'pencil', 'Produits'], ['stocks', 'boxes', 'Stocks']] : [['credits', 'note', 'Crédits']];
+  // Administrateur : Piscine en accès direct ; Produits et Stocks dans « Plus ».
+  const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits'], ['piscine', 'waves', 'Piscine']] : [['ventes', 'receipt', 'Ventes'], ['achats', 'list', 'Achats']];
+  const right = admin ? [['bord', 'board', 'Tableau'], ['achats', 'list', 'Achats']] : [['credits', 'note', 'Crédits']];
   const spacer = '<span style="flex:1" aria-hidden="true"></span>';
   const btn = ([v, ic, label]) => `<button type="button" data-view="${v}" ${state.view === v ? 'aria-current="page"' : ''}>${icon(ic)}${label}</button>`;
   const center = state.view === 'caisse'
     ? `<button type="button" class="round" data-cart-toggle aria-label="Panier (${cartCount()})">${icon('bag')}Panier${cartCount() ? `<span class="count">${cartCount()}</span>` : ''}</button>`
     : `<button type="button" class="round" data-view="caisse" aria-label="Ouvrir la caisse">${icon('bag')}Caisse</button>`;
-  document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('') + (tabs.length === right.length ? '' : spacer);
+  document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('')
+    + (admin ? `<button type="button" data-more ${['produits', 'stocks'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : spacer);
+}
+function moreMenu() {
+  const item = ([v, ic, label]) => `<button type="button" class="btn" data-view="${v}" style="justify-content:flex-start;width:100%">${icon(ic)} ${label}</button>`;
+  document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="more-title"><div class="dialog">
+    <h2 id="more-title" style="font-size:24px">Plus</h2>
+    ${[['produits', 'pencil', 'Produits (nom, prix, photo)'], ['stocks', 'boxes', 'Stocks']].map(item).join('')}
+    <button type="button" class="btn ghost" data-close>Fermer</button></div></div>`;
 }
 
 function renderShopbar() {
@@ -1545,6 +1557,7 @@ document.addEventListener('click', (e) => {
   }
   else if (d.stock) { state.stockErr = ''; stockDialog(d.stock, d.type); }
   else if (d.prodedit) productDialog(d.prodedit);
+  else if ('more' in d) moreMenu();
   else if (d.poolkind) { state.pool.kind = d.poolkind; render(); }
   else if (d.poolq) { state.pool.q = Math.max(1, Math.min(50, state.pool.q + Number(d.poolq))); render(); }
   else if (d.poolpay) { state.pool.pay = d.poolpay; render(); }
