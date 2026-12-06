@@ -1,34 +1,37 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-/* Charte MassaGui Fils : vert #0ABF65 pour les actions qui confirment.
-   Monde « carte de restaurant » (maquette fournie par l'utilisateur) :
-   blanc cassé chaud, cartes blanches arrondies, vert sapin pour ce qui est
-   choisi, or pour les filets et le sous-titre. */
+/* Charte graphique Massagui et Fils, tirée du logo (couleurs relevées sur
+   l'image fournie) : bleu marine #022042 / #003065 pour les titres et le
+   menu, cyan #17B7E6 pour les actions, bleu moyen #0B6E9C pour le texte
+   d'accent sur fond blanc, une touche d'or #E0AD5D (lumières de l'hôtel).
+   Les noms de variables « forest » et « gold » sont gardés pour ne pas
+   toucher aux composants : forest = marine, gold = cyan / bleu d'accent. */
 :root {
   --radius: 0.875rem;
-  --background: #f3f5f2;
-  --foreground: #16201b;
+  --background: #f2f6fa;
+  --foreground: #0b1b2e;
   --card: #ffffff;
-  --card-foreground: #16201b;
+  --card-foreground: #0b1b2e;
   --popover: #ffffff;
-  --popover-foreground: #16201b;
-  /* Texte noir sur le vert : contraste 8,7:1 (AA/AAA). */
-  --primary: #0abf65;
-  --primary-foreground: #0b1a12;
-  --primary-strong: #067a40;
-  --forest: #0f3d2c;
+  --popover-foreground: #0b1b2e;
+
+  --primary: #17b7e6;
+  --primary-foreground: #021a36; /* marine sur cyan : 7,4:1 */
+  --primary-strong: #0b6e9c; /* bleu lisible sur blanc : 5,6:1 */
+  --forest: #022042;
   --forest-foreground: #ffffff;
-  --forest-soft: #e7efe9;
-  --gold: #b8914a;
-  --gold-strong: #82621f; /* or lisible sur blanc : 5,6:1 */
-  --gold-light: #e3c88f; /* or lisible sur vert sapin : 8:1 */
-  --secondary: #eaede8;
-  --secondary-foreground: #16201b;
-  --muted: #eaede8;
-  --muted-foreground: #5b605b;
-  --accent: #e7efe9;
-  --accent-foreground: #0f3d2c;
+  --forest-soft: #e4eef7;
+  --gold: #07acc7;
+  --gold-strong: #0b6e9c; /* sous-titres sur blanc : 5,6:1 */
+  --gold-light: #5fd3f3; /* cyan lisible sur marine : 8,9:1 */
+  --brand-gold: #e0ad5d;
+  --secondary: #e8eef4;
+  --secondary-foreground: #0b1b2e;
+  --muted: #e8eef4;
+  --muted-foreground: #4f5d6c;
+  --accent: #e4eef7;
+  --accent-foreground: #022042;
   --success: #e3f4ea;
   --success-foreground: #0b5c34;
   --warning: #fbefd2;
@@ -36,34 +39,35 @@
   --destructive: #c8321f;
   --destructive-foreground: #ffffff;
   --destructive-strong: #a8281a;
-  --border: #e0e4dd;
-  --input: #cdd3cb;
-  --ring: #0f3d2c;
-  --sidebar: #0f3d2c;
-  --sidebar-foreground: #f4f2ea;
-  --sidebar-muted: #b9c7bf;
-  --sidebar-accent: #17503b;
-  /* Teintes des catégories (pictogramme et fond de l'emplacement photo). */
-  --cat-1: #0f3d2c;
+  --border: #dbe3ec;
+  --input: #c6d2de;
+  --ring: #003065;
+  --sidebar: #022042;
+  --sidebar-foreground: #f1f6fb;
+  --sidebar-muted: #a9bdd3;
+  --sidebar-accent: #0b3563;
+
+  --cat-1: #003065;
   --cat-2: #b3432a;
-  --cat-3: #1f6f8b;
+  --cat-3: #0b88bd;
   --cat-4: #7a3d6e;
   --cat-5: #a8781c;
-  --cat-6: #3c4540;
-  --chart-1: #0abf65;
-  --chart-2: #0f3d2c;
+  --cat-6: #3b4e6b;
+  --chart-1: #17b7e6;
+  --chart-2: #003065;
   --chart-3: #6b7280;
-  --chart-4: #0b5c34;
-  --chart-5: #9be7bf;
-  --chart-6: #b8914a;
-  --card-shadow: 0 1px 2px rgb(22 32 27 / 0.05), 0 6px 18px -8px rgb(22 32 27 / 0.12);
+  --chart-4: #0b88bd;
+  --chart-5: #9fe0f4;
+  --chart-6: #e0ad5d;
+  --card-shadow: 0 1px 2px rgb(2 32 66 / 0.05), 0 6px 18px -8px rgb(2 32 66 / 0.14);
 }
 
 @theme inline {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   /* Chiffres et étiquettes : même famille, réglée serrée. */
-  --font-display: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-display: 'Montserrat', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  /* Titres : grotesque géométrique grasse, comme « MASSAGUI ET FILS » du logo. */
+  --font-serif: 'Montserrat', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -106,6 +110,7 @@
   --color-gold: var(--gold);
   --color-gold-strong: var(--gold-strong);
   --color-gold-light: var(--gold-light);
+  --color-brand-gold: var(--brand-gold);
   --shadow-card: var(--card-shadow);
   --color-cat-1: var(--cat-1);
   --color-cat-2: var(--cat-2);

@@ -7,7 +7,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
         <div style={{ textAlign: 'center', padding: 16 }}>
           <h1>Une erreur est survenue</h1>
           <p>L’application a rencontré un problème inattendu.</p>
-          <button onClick={() => reset()} style={{ padding: '8px 16px', background: '#0ABF65', border: 0, borderRadius: 8 }}>
+          <button onClick={() => reset()} style={{ padding: '8px 16px', background: '#17B7E6', color: '#021A36', border: 0, borderRadius: 8 }}>
             Réessayer
           </button>
         </div>

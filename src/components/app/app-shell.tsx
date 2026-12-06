@@ -55,7 +55,7 @@ function Brand({ brand, compact = false }: { brand: ShellProps['brand']; compact
             compact ? 'hidden sm:block' : 'block',
           )}
         >
-          • Hôtellerie — Restaurant •
+          Nabele Plus · Nabele
         </span>
       </span>
     </span>

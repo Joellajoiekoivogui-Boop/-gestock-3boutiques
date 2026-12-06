@@ -4,29 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#0F3D2C">
+<meta name="theme-color" content="#022042">
 <link rel="icon" href="/icon.svg">
 <title>Démo caisse MassaGui</title>
 <style>
 /* Démonstration statique de la caisse MassaGui, au même design que
-   l'application : carte de restaurant, vert sapin et or, Inter et
-   Playfair Display. Données d'exemple, rien n'est enregistré. */
+   l'application : couleurs du logo (marine, cyan), Inter et
+   Montserrat (titres, comme le logo). Données d'exemple, rien n'est enregistré. */
 @font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url(/demo-fonts/inter-latin-400-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url(/demo-fonts/inter-latin-500-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url(/demo-fonts/inter-latin-600-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url(/demo-fonts/inter-latin-700-normal.woff2) format('woff2'); }
-@font-face { font-family: 'Playfair Display'; font-weight: 600; font-display: swap; src: url(/demo-fonts/playfair-display-latin-600-normal.woff2) format('woff2'); }
-@font-face { font-family: 'Playfair Display'; font-weight: 700; font-display: swap; src: url(/demo-fonts/playfair-display-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Montserrat'; font-weight: 600 700; font-display: swap; src: url(/demo-fonts/montserrat-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Montserrat'; font-weight: 800 900; font-display: swap; src: url(/demo-fonts/montserrat-latin-800-normal.woff2) format('woff2'); }
 
 :root {
-  --bg: #f3f5f2; --card: #ffffff; --ink: #16201b; --muted: #eaede8; --muted-ink: #5b605b; --border: #e0e4dd; --input: #cdd3cb;
-  --green: #0abf65; --green-ink: #0b1a12; --green-strong: #067a40;
-  --forest: #0f3d2c; --forest-soft: #e7efe9; --gold: #b8914a; --gold-strong: #82621f;
+  --bg: #f2f6fa; --card: #ffffff; --ink: #0b1b2e; --muted: #e8eef4; --muted-ink: #4f5d6c; --border: #dbe3ec; --input: #c6d2de;
+  --green: #17b7e6; --green-ink: #021a36; --green-strong: #0b6e9c;
+  --forest: #022042; --forest-soft: #e4eef7; --gold: #07acc7; --gold-strong: #0b6e9c;
   --warn: #fbefd2; --warn-ink: #6b4a00; --danger: #a8281a;
-  --cat-1: #0f3d2c; --cat-2: #b3432a; --cat-3: #1f6f8b; --cat-4: #7a3d6e; --cat-5: #a8781c; --cat-6: #3c4540;
-  --shadow: 0 1px 2px rgb(22 32 27 / 0.05), 0 6px 18px -8px rgb(22 32 27 / 0.12);
+  --cat-1: #003065; --cat-2: #b3432a; --cat-3: #0b88bd; --cat-4: #7a3d6e; --cat-5: #a8781c; --cat-6: #3b4e6b;
+  --shadow: 0 1px 2px rgb(2 32 66 / 0.05), 0 6px 18px -8px rgb(2 32 66 / 0.14);
   --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  --serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --serif: 'Montserrat', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --header: 73px;
   color-scheme: light;
 }
@@ -48,7 +48,7 @@ p { margin: 0; }
 .top { position: sticky; top: 0; z-index: 30; background: rgb(255 255 255 / 0.96); border-bottom: 1px solid var(--border); }
 .bar { height: 72px; display: flex; align-items: center; gap: 12px; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.logo { width: 42px; height: 42px; border-radius: 12px; background: var(--green); color: var(--green-ink); display: grid; place-items: center; font-weight: 700; flex: none; }
+.logo { width: 42px; height: 42px; border-radius: 12px; background: #fff; object-fit: contain; flex: none; }
 .brand b { display: block; font: 700 20px/1.15 var(--serif); }
 .brand small { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold-strong); }
 .tabs { display: flex; gap: 4px; padding: 4px; margin: 0 auto; border-radius: 999px; background: var(--muted); }
@@ -104,6 +104,14 @@ p { margin: 0; }
 .prod.in { border-color: var(--forest); box-shadow: 0 0 0 2px var(--forest); }
 .photo { position: relative; margin: 8px 8px 0; aspect-ratio: 4 / 1; border-radius: 12px; display: grid; place-items: center; }
 .photo svg { width: 32px; height: 32px; stroke-width: 1.5; opacity: 0.8; }
+.photo.has-img { aspect-ratio: 2 / 1; overflow: hidden; background: var(--muted); }
+.photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pthumb { width: 56px; height: 56px; border-radius: 12px; display: grid; place-items: center; overflow: hidden; flex: none; background: var(--muted); }
+.pthumb img { width: 100%; height: 100%; object-fit: cover; }
+.pthumb svg { width: 24px; height: 24px; }
+.pcell { display: flex; align-items: center; gap: 12px; }
+.imgpick { display: flex; align-items: center; gap: 12px; }
+.imgpick .pthumb { width: 88px; height: 88px; }
 .prod:disabled .photo { filter: grayscale(1); opacity: 0.6; }
 .pill { position: absolute; top: 8px; left: 8px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--forest); color: #fff; }
 .pill.pop { background: var(--gold-strong); }
@@ -169,7 +177,7 @@ p { margin: 0; }
 .phead p { color: var(--muted-ink); margin-top: 6px; }
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); min-width: 0; }
 .banner { background: var(--forest); color: #fff; border-radius: 18px; padding: 20px 24px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 40px; }
-.banner .label { font-size: 14px; font-weight: 600; color: #e3c88f; }
+.banner .label { font-size: 14px; font-weight: 600; color: #5fd3f3; }
 .banner .big { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; margin-top: 6px; }
 .banner dl { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 0; padding-bottom: 4px; }
 .banner dt { font-size: 14px; color: rgb(255 255 255 / 0.75); }
@@ -194,16 +202,16 @@ td .sub { display: none; color: var(--muted-ink); font-size: 13px; }
 /* Boutiques et dépenses */
 .shopbar { background: var(--forest); color: #fff; }
 .shopbar .in { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 8px max(16px, env(safe-area-inset-left, 0px)); }
-.shopbar .lbl { display: flex; align-items: center; gap: 6px; flex: none; color: #e3c88f; font-size: 14px; font-weight: 600; }
+.shopbar .lbl { display: flex; align-items: center; gap: 6px; flex: none; color: #5fd3f3; font-size: 14px; font-weight: 600; }
 .shopbar .lbl svg, .chooser svg, .expenses h2 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .shopbar button { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: rgb(255 255 255 / 0.85); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.shopbar button[aria-pressed="true"] { background: #e3c88f; color: var(--forest); }
+.shopbar button[aria-pressed="true"] { background: #5fd3f3; color: var(--forest); }
 .chooser { max-width: 560px; margin: 32px auto; text-align: center; display: grid; gap: 14px; padding: 24px; }
-.chooser .ring { width: 56px; height: 56px; border-radius: 50%; background: var(--forest); color: #e3c88f; display: grid; place-items: center; margin: 0 auto; }
+.chooser .ring { width: 56px; height: 56px; border-radius: 50%; background: var(--forest); color: #5fd3f3; display: grid; place-items: center; margin: 0 auto; }
 .chooser h1 { font: 700 26px/1.2 var(--serif); }
 .chooser .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .chooser .opts .btn { min-height: 64px; font-size: 18px; justify-content: center; }
-.shopname { display: block; color: #82621f; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.shopname { display: block; color: #0b6e9c; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .expenses h2 { display: flex; align-items: center; gap: 8px; font: 600 20px var(--serif); }
 .expenses .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
 .expenses form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; padding: 16px 20px; border-bottom: 1px solid var(--border); }
@@ -222,7 +230,7 @@ td .sub { display: none; color: var(--muted-ink); font-size: 13px; }
 @media (max-width: 767px) { .expenses form { grid-template-columns: 1fr; } .chooser .opts { grid-template-columns: 1fr; } }
 /* Rôle de démonstration, stocks, impression */
 .shopbar .sep { flex: 1; min-width: 12px; }
-.shopbar button.cdbtn { display: flex; align-items: center; gap: 6px; border: 1px solid #e3c88f; color: #e3c88f; position: sticky; left: 0; z-index: 1; background: var(--forest); box-shadow: -16px 0 0 var(--forest); }
+.shopbar button.cdbtn { display: flex; align-items: center; gap: 6px; border: 1px solid #5fd3f3; color: #5fd3f3; position: sticky; left: 0; z-index: 1; background: var(--forest); box-shadow: -16px 0 0 var(--forest); }
 .shopbar button.cdbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .shopbar .fixed { flex: none; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .flash { position: fixed; z-index: 60; left: 50%; top: 84px; transform: translateX(-50%); max-width: calc(100vw - 32px); background: var(--ink); color: #fff; border-radius: 14px; padding: 12px 18px; font-weight: 600; box-shadow: var(--shadow); }
@@ -241,9 +249,9 @@ td .sub2 { display: block; color: var(--muted-ink); font-size: 13px; }
 .setgrid .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .setgrid .row2 .btn { min-height: 44px; padding: 0 10px; }
 .dialog label.chk { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; font-weight: 600; cursor: pointer; }
-.dialog label.chk input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--forest, #0f3d2e); }
+.dialog label.chk input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--forest, #022042); }
 .dialog label.chk small { display: block; font-weight: 500; color: var(--muted-ink); font-size: 12px; }
-.setgrid .preview { grid-row: span 3; background: var(--muted, #f2f4f3); }
+.setgrid .preview { grid-row: span 3; background: var(--muted, #e8eef4); }
 .tprev { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px; display: grid; place-items: center; max-height: 70vh; overflow: auto; color: var(--muted-ink); font-size: 13px; }
 .tprev canvas { width: 100%; max-width: 288px; height: auto; image-rendering: pixelated; }
 .credit.split .samt { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
@@ -267,7 +275,7 @@ body.cdisp { margin: 0; min-height: 100vh; display: flex; flex-direction: column
 .cd-list ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
 .cd-list li { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.15); font-size: clamp(20px, 2.8vw, 34px); border-radius: 12px; transition: background .6s; }
 .cd-list li.new { background: rgba(10,191,101,.28); }
-.cd-list li .q { font-weight: 800; color: #7ee2ae; }
+.cd-list li .q { font-weight: 800; color: #5fd3f3; }
 .cd-list li .n small { display: block; font-size: .55em; opacity: .7; }
 .cd-list li b { font-variant-numeric: tabular-nums; }
 .cd-total { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; background: var(--green); color: var(--green-ink); border-radius: 20px; padding: 18px 28px; }
@@ -422,12 +430,13 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
 <body>
 <header class="top">
   <div class="bar">
-    <span class="brand"><span class="logo" role="img" aria-label="Logo MassaGui Fils SARL.U">MG</span><span><b>MassaGui Fils</b><small>• Hôtellerie — Restaurant •</small></span></span>
+    <span class="brand"><img class="logo" src="/logo-mark.png" alt="Logo MassaGui Fils SARL.U"><span><b>MassaGui Fils</b><small>Nabele Plus · Nabele</small></span></span>
     <nav class="tabs" aria-label="Navigation principale">
       <button type="button" class="tab" data-view="caisse"><svg viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>Caisse</button>
       <button type="button" class="tab" data-view="ventes"><svg viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/></svg>Mes ventes</button>
       <button type="button" class="tab" data-view="bord" data-admin><svg viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Tableau de bord</button>
       <button type="button" class="tab" data-view="credits"><svg viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>Crédits</button>
+      <button type="button" class="tab" data-view="produits" data-admin><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>Produits</button>
       <button type="button" class="tab" data-view="stocks" data-admin><svg viewBox="0 0 24 24"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></svg>Stocks</button>
     </nav>
     <div class="who" id="who"></div>
@@ -461,7 +470,7 @@ const SHOPS = [{ id: 'np1', name: 'Nabele Plus 1' }, { id: 'np2', name: 'Nabele 
 const shopName = (id) => (SHOPS.find((x) => x.id === id) || { name: '' }).name;
 // Rôle de démonstration : l'administrateur voit tout ; le caissier est rattaché à Nabele Plus 1.
 const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashier: { name: 'Awa Camara', label: 'Caissier · Nabele Plus 1' } };
-const ADMIN_VIEWS = ['bord', 'stocks', 'impression'];
+const ADMIN_VIEWS = ['bord', 'produits', 'stocks', 'impression'];
 const isAdminRole = () => state.role === 'admin';
 const MIN_STOCK = 5;
 const nowTime = () => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -485,6 +494,7 @@ const hadCredit = (s) => creditPart(s) > 0;
 const sumDue = (rows) => rows.reduce((t, s) => t + due(s), 0);
 const payText = (s) => (s.pay === 'other' && s.parts ? s.parts.map((x) => `${PART_LABEL[x.m]} ${fmt(x.a)}`).join(' + ') : payLabel(s.pay));
 const ICONS = {
+  pencil: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   pot: '<path d="M2 12h20"/><path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"/><path d="m4 8 16-4"/><path d="m8.86 6.78-.45-1.81a2 2 0 0 1 1.45-2.43l1.94-.48a2 2 0 0 1 2.43 1.46l.45 1.8"/>',
   soup: '<path d="M12 21a9 9 0 0 0 9-9H3a9 9 0 0 0 9 9Z"/><path d="M7 21h10"/><path d="M19.5 12 22 6"/><path d="M16.25 3c.27.1.8.53.75 1.36-.06.83-.93 1.2-1 2.02-.05.78.34 1.24.73 1.62"/><path d="M11.25 3c.27.1.8.53.74 1.36-.05.83-.93 1.2-.98 2.02-.06.78.33 1.24.72 1.62"/><path d="M6.25 3c.27.1.8.53.75 1.36-.06.83-.93 1.2-1 2.02-.05.78.34 1.24.74 1.62"/>',
@@ -1017,7 +1027,7 @@ function viewCaisse() {
   const cards = list.map((p) => {
     const tone = toneOf(p.cat), qty = inCart(p.id), left = p.stock === null ? null : p.stock - qty, out = p.stock === 0;
     return `<li><button type="button" class="prod${qty ? ' in' : ''}" data-add="${p.id}" ${out ? 'disabled' : ''} aria-label="Ajouter ${esc(p.name)}, ${money(p.price)}">
-      <span class="photo" style="${tint(tone)}">${icon(p.icon)}${out ? '<span class="pill out">Rupture</span>' : left !== null && left <= 5 ? `<span class="pill">Reste ${left}</span>` : top3.has(p.id) ? '<span class="pill pop">Populaire</span>' : ''}${qty ? `<span class="qty">×${qty}</span>` : ''}</span>
+      <span class="photo${p.img ? ' has-img' : ''}" style="${p.img ? '' : tint(tone)}">${p.img ? `<img src="${p.img}" alt="">` : icon(p.icon)}${out ? '<span class="pill out">Rupture</span>' : left !== null && left <= 5 ? `<span class="pill">Reste ${left}</span>` : top3.has(p.id) ? '<span class="pill pop">Populaire</span>' : ''}${qty ? `<span class="qty">×${qty}</span>` : ''}</span>
       <span class="pbody"><span class="pname">${esc(p.name)}</span>${p.desc ? `<span class="pdesc">${esc(p.desc)}</span>` : ''}
       <span class="pfoot"><span class="price">${fmt(p.price)}<small>GNF</small></span><span class="plus" aria-hidden="true">${icon('plus')}</span></span></span></button></li>`;
   }).join('');
@@ -1198,6 +1208,55 @@ function viewStocks() {
         : '<tr><td colspan="6" style="text-align:center;color:var(--muted-ink)">Aucun mouvement.</td></tr>'}
     </tbody></table></div></div></div>`;
 }
+// Produits (administrateur) : renommer, changer le prix, ajouter une photo.
+function viewProduits() {
+  const list = PRODUCTS.filter(inShop).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const all = state.shop === 'all';
+  return `<div class="page">
+    <div class="phead"><div><h1>Produits</h1><p>${all ? 'Les deux boutiques' : esc(shopName(state.shop))} · nom, prix et photo de chaque produit, réservés à l’administrateur.</p></div>
+      <button type="button" class="btn green" data-prodedit="new">${icon('plus')} Ajouter un produit</button></div>
+    <div class="panel"><div class="twrap"><table><thead><tr><th>Produit</th><th class="hide-sm">Catégorie</th><th class="num">Prix</th><th class="num">Actions</th></tr></thead><tbody>
+      ${list.map((p) => `<tr><td><span class="pcell"><span class="pthumb" style="${p.img ? '' : tint(toneOf(p.cat))}">${p.img ? `<img src="${p.img}" alt="">` : icon(p.icon)}</span><span><b style="font-weight:600">${esc(p.name)}</b>${all ? `<span class="sub2">${esc(shopName(p.shop))}</span>` : ''}</span></span></td>
+        <td class="hide-sm">${esc((CATS.find((c) => c.id === p.cat) || { name: '' }).name)}</td><td class="num"><b>${money(p.price)}</b></td>
+        <td><div class="acts"><button type="button" class="btn" data-prodedit="${p.id}" aria-label="Modifier ${esc(p.name)}">${icon('pencil')}<span class="hide-sm">Modifier</span></button></div></td></tr>`).join('')}
+    </tbody></table></div></div></div>`;
+}
+function productDialog(id) {
+  const p = id === 'new' ? null : prod(id);
+  state.prodImg = p ? p.img || null : null;
+  const shopSel = !p && state.shop === 'all';
+  document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="pd-title"><form class="dialog" id="prod-form" data-id="${id}" novalidate>
+    <div><h2 id="pd-title" style="font-size:26px">${p ? 'Modifier le produit' : 'Nouveau produit'}</h2>${p ? `<p style="color:var(--muted-ink)">${esc(shopName(p.shop))}</p>` : ''}</div>
+    <div class="imgpick"><span class="pthumb" id="pd-thumb">${state.prodImg ? `<img src="${state.prodImg}" alt="Photo du produit">` : icon(p ? p.icon : 'pot')}</span>
+      <span style="display:grid;gap:8px"><label class="btn" style="cursor:pointer">${icon('plus')} Choisir une photo<input id="pd-file" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+      <button type="button" class="btn" id="pd-noimg" ${state.prodImg ? '' : 'hidden'}>Retirer la photo</button></span></div>
+    <label class="f">Nom<input id="pd-name" type="text" value="${p ? esc(p.name) : ''}" maxlength="80" autocomplete="off"></label>
+    <label class="f">Prix (GNF)<input id="pd-price" type="text" inputmode="numeric" value="${p ? p.price : ''}" autocomplete="off"></label>
+    <label class="f">Catégorie<select id="pd-cat">${CATS.map((c) => `<option value="${c.id}"${(p ? p.cat : 'af') === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    ${shopSel ? `<label class="f">Boutique<select id="pd-shop">${SHOPS.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+    <p class="err" id="pd-err" role="alert"></p>
+    <div class="dactions"><button type="submit" class="btn green">${icon('ok')} Enregistrer</button><button type="button" class="btn" data-close style="grid-column:1/-1">Annuler</button></div>
+  </form></div>`;
+  document.getElementById('pd-name').focus();
+}
+// Photo réduite à 480 px dans le navigateur (démo : gardée en mémoire seulement).
+function loadProductImage(file) {
+  const err = document.getElementById('pd-err');
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { err.textContent = 'Photo JPEG, PNG ou WebP.'; return; }
+  if (file.size > 2 * 1024 * 1024) { err.textContent = 'Photo trop lourde (2 Mo au plus).'; return; }
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 480 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(url);
+    state.prodImg = cv.toDataURL('image/jpeg', 0.85); err.textContent = '';
+    document.getElementById('pd-thumb').innerHTML = `<img src="${state.prodImg}" alt="Photo du produit">`;
+    document.getElementById('pd-noimg').hidden = false;
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); err.textContent = 'Cette image ne peut pas être lue.'; };
+  img.src = url;
+}
 function stockDialog(id, type) {
   const p = prod(id), restock = type === 'restock';
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="sk-title"><form class="dialog" id="stock-form" data-id="${id}" data-type="${type}" novalidate>
@@ -1248,8 +1307,8 @@ function viewImpression() {
 
 function renderBottom() {
   const admin = isAdminRole();
-  const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits']] : [['ventes', 'receipt', 'Ventes']];
-  const right = admin ? [['bord', 'board', 'Tableau'], ['stocks', 'boxes', 'Stocks']] : [['credits', 'note', 'Crédits']];
+  const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits'], ['bord', 'board', 'Tableau']] : [['ventes', 'receipt', 'Ventes']];
+  const right = admin ? [['produits', 'pencil', 'Produits'], ['stocks', 'boxes', 'Stocks']] : [['credits', 'note', 'Crédits']];
   const spacer = '<span style="flex:1" aria-hidden="true"></span>';
   const btn = ([v, ic, label]) => `<button type="button" data-view="${v}" ${state.view === v ? 'aria-current="page"' : ''}>${icon(ic)}${label}</button>`;
   const center = state.view === 'caisse'
@@ -1281,7 +1340,7 @@ function render() {
   document.querySelectorAll('.tabs [data-view]').forEach((b) => b.toggleAttribute('aria-current', false));
   document.querySelector(`.tabs [data-view="${state.view === 'dossier' ? 'credits' : state.view === 'impression' ? 'bord' : state.view}"]`).setAttribute('aria-current', 'page');
   setNote();
-  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, stocks: viewStocks, impression: viewImpression })[state.view]();
+  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, produits: viewProduits, stocks: viewStocks, impression: viewImpression })[state.view]();
   document.getElementById('main').innerHTML = html;
   if (state.flash) {
     document.querySelector('.flash')?.remove();
@@ -1298,6 +1357,9 @@ function render() {
 function go(view) { state.view = view; try { history.replaceState(null, '', '#' + view); } catch (e) {} state.cartOpen = false; document.getElementById('modal').innerHTML = ''; render(); window.scrollTo(0, 0); }
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest && e.target.closest('#pd-noimg')) {
+    state.prodImg = null; document.getElementById('pd-thumb').innerHTML = icon('pot'); e.target.closest('#pd-noimg').hidden = true; return;
+  }
   const t = e.target.closest('button, [data-cart-toggle]'); if (!t) return;
   const d = t.dataset;
   if (d.view) go(d.view);
@@ -1323,6 +1385,7 @@ document.addEventListener('click', (e) => {
     state.role = d.role; state.cart = []; state.expErr = {}; render();
   }
   else if (d.stock) { state.stockErr = ''; stockDialog(d.stock, d.type); }
+  else if (d.prodedit) productDialog(d.prodedit);
   else if ('print' in d) {
     let rule = document.getElementById('a4-page-rule');
     if (!rule) { rule = document.createElement('style'); rule.id = 'a4-page-rule'; rule.textContent = '@page { size: A4; margin: 12mm; }'; document.head.appendChild(rule); }
@@ -1362,6 +1425,30 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('submit', (e) => {
+  if (e.target.id === 'prod-form') {
+    e.preventDefault();
+    const id = e.target.dataset.id, name = document.getElementById('pd-name').value.trim().replace(/\s+/g, ' ');
+    const raw = document.getElementById('pd-price').value.replace(/\s/g, ''), price = Number(raw), cat = document.getElementById('pd-cat').value;
+    let err = '';
+    if (name.length < 2) err = 'Le nom doit faire au moins 2 caractères.';
+    else if (!raw || !Number.isInteger(price) || price <= 0) err = 'Prix en francs, nombre entier positif.';
+    if (err) { document.getElementById('pd-err').textContent = err; return; }
+    const cdef = CATS.find((c) => c.id === cat);
+    if (id === 'new') {
+      const shop = document.getElementById('pd-shop')?.value || (state.shop === 'all' ? 'np1' : state.shop);
+      PRODUCTS.push({ id: 'p' + Date.now(), shop, name, cat, price, stock: null, desc: '', icon: cdef ? cdef.icon : 'pot', img: state.prodImg });
+      state.flash = `« ${name} » ajouté.`;
+    } else {
+      const p = prod(id), changes = [];
+      if (p.name !== name) changes.push('renommé');
+      if (p.price !== price) changes.push(`prix ${money(p.price)} → ${money(price)}`);
+      if ((p.img || null) !== state.prodImg) changes.push('photo');
+      Object.assign(p, { name, price, cat, img: state.prodImg });
+      state.flash = changes.length ? `« ${name} » : ${changes.join(', ')}.` : 'Aucun changement.';
+    }
+    document.getElementById('modal').innerHTML = ''; render();
+    return;
+  }
   if (e.target.id === 'stock-form') {
     e.preventDefault();
     const p = prod(e.target.dataset.id), restock = e.target.dataset.type === 'restock';
@@ -1394,6 +1481,7 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('input', (e) => { if (e.target.dataset?.set && e.target.type !== 'checkbox' && e.target.tagName !== 'SELECT') onSettingInput(e.target); });
 document.addEventListener('change', (e) => {
   if (e.target.dataset?.set) { onSettingInput(e.target); return; }
+  if (e.target.id === 'pd-file') { const f = e.target.files && e.target.files[0]; if (f) loadProductImage(f); e.target.value = ''; return; }
   if (e.target.id !== 'printer-choice') return;
   setPrinter(e.target.value);
   const no = document.querySelector('.dialog [data-receipt]')?.dataset.receipt;
@@ -1613,7 +1701,7 @@ function showCustomerDisplay() {
   document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
 }
 
-const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'stocks', 'impression'];
+const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'produits', 'stocks', 'impression'];
 const start = location.hash.slice(1);
 if (VIEWS.includes(start)) state.view = start;
 // Anciens tickets (demo.html#v=…) : on ouvre la page du reçu seule.

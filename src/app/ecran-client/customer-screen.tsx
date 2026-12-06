@@ -44,10 +44,10 @@ export function CustomerScreen() {
   const money = (v: number) => formatMoney(v, cart?.currency ?? 'GNF');
 
   return (
-    <main className="flex min-h-dvh flex-col bg-[#10231b] p-[3vmin] text-white">
+    <main className="flex min-h-dvh flex-col bg-[#022042] p-[3vmin] text-white">
       <header className="flex items-center gap-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/demo-logo.jpg" alt="Massagui et Fils" className="h-[10vmin] w-auto rounded-lg bg-white p-1" />
+        <img src="/logo-massagui.jpg" alt="Massagui et Fils" className="h-[10vmin] w-auto rounded-lg bg-white p-1" />
         <p className="flex-1 font-serif text-[4vmin] font-semibold">Bienvenue chez Massagui et Fils</p>
         {!full && (
           <button
@@ -83,7 +83,7 @@ export function CustomerScreen() {
               </li>
             ))}
           </ul>
-          <aside className="flex flex-col justify-center rounded-2xl bg-[#f4c95d] p-[3vmin] text-[#10231b] md:w-[38%]">
+          <aside className="flex flex-col justify-center rounded-2xl bg-[#17b7e6] p-[3vmin] text-[#021a36] md:w-[38%]">
             <p className="text-[3.2vmin] font-semibold">
               {cart?.count ?? 0} article{(cart?.count ?? 0) > 1 ? 's' : ''}
             </p>

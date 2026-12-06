@@ -24,7 +24,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="mx-auto min-h-dvh max-w-md bg-background px-4 py-8 text-foreground">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/demo-logo.jpg" alt="Massagui et Fils" className="mx-auto mb-4 h-auto w-44" />
+      <img src="/logo-massagui.jpg" alt="Massagui et Fils" className="mx-auto mb-4 h-auto w-56" />
       {children}
     </main>
   );

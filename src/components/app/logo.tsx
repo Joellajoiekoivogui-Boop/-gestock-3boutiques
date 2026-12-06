@@ -2,8 +2,8 @@ import Image from 'next/image';
 import { cn } from '@/lib/utils';
 
 // Logo officiel : celui téléversé dans Paramètres (Supabase Storage).
-// Tant qu'aucun logo n'est téléversé, un monogramme neutre « MG » est affiché
-// (ce n'est pas le logo officiel).
+// Tant qu'aucun logo n'est téléversé : le « MK » et l'hôtel du logo fourni
+// (public/logo-mark.png, découpé dans public/logo-massagui.jpg).
 export function Logo({
   logoUrl,
   name,
@@ -29,13 +29,14 @@ export function Logo({
     );
   }
   return (
-    <span
-      aria-label={`Logo ${name}`}
-      role="img"
-      className={cn('inline-flex shrink-0 items-center justify-center rounded-lg bg-primary font-bold text-primary-foreground', className)}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}
-    >
-      MG
-    </span>
+    <Image
+      src="/logo-mark.png"
+      alt={`Logo ${name}`}
+      width={size}
+      height={size}
+      className={cn('shrink-0 bg-white object-contain', className)}
+      style={{ width: size, height: size }}
+      unoptimized
+    />
   );
 }

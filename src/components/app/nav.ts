@@ -88,7 +88,8 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
 }
 
 // Barre du haut : les onglets du travail quotidien, le reste sous « Gestion ».
-const PRIMARY_HREFS = ['/pos', '/pos/sales', '/admin/sales', '/credits', '/admin/dashboard'];
+// « Produits » en accès direct : renommer, changer le prix, ajouter la photo.
+const PRIMARY_HREFS = ['/pos', '/pos/sales', '/admin/sales', '/credits', '/admin/products', '/admin/dashboard'];
 const CASHIER_PRIMARY = ['/pos', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture'];
 const SHORT_LABELS: Record<string, string> = {
   '/pos/sales': 'Mes ventes',

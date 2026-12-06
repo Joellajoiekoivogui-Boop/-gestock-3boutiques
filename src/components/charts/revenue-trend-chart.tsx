@@ -4,11 +4,11 @@ import { useReducedMotion } from 'motion/react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatMoney, formatShortDay } from '@/lib/format';
 
-// Série unique : CA net par jour. Couleur des barres = vert foncé de la
-// charte (#067a40, contraste ≥ 4,5:1 sur blanc) ; textes en encre neutre.
-const BAR_COLOR = '#067a40'; // = --primary-strong
-const GRID_COLOR = '#e2e5e9';
-const TEXT_MUTED = '#5b6168';
+// Série unique : CA net par jour. Couleur des barres = bleu d'accent de la
+// charte (#0b6e9c, contraste ≥ 4,5:1 sur blanc) ; textes en encre neutre.
+const BAR_COLOR = '#0b6e9c'; // = --primary-strong
+const GRID_COLOR = '#dbe3ec';
+const TEXT_MUTED = '#4f5d6c';
 
 const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
 

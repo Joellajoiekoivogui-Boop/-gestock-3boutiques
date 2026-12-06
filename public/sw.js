@@ -4,7 +4,7 @@
 // la page elle-même et envoyées dès le retour de la connexion.
 const VERSION = 'caisse-v1';
 const PAGES = ['/pos', '/pos/depenses', '/pos/achats'];
-const ASSETS = ['/receipt-logo-thermal.png', '/demo-logo.jpg'];
+const ASSETS = ['/receipt-logo-thermal.png', '/demo-logo.jpg', '/logo-massagui.jpg', '/logo-mark.png'];
 
 self.addEventListener('install', () => self.skipWaiting());
 

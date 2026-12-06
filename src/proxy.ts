@@ -16,7 +16,7 @@ export async function proxy(request: NextRequest) {
 
   // La démonstration (fichier statique, données d'exemple) reste accessible
   // en permanence, base branchée ou non.
-  if (pathname === DEMO_PATH || pathname === RECEIPT_CHECK_PATH) return NextResponse.next();
+  if (pathname === DEMO_PATH || pathname === RECEIPT_CHECK_PATH || pathname.startsWith('/demo-')) return NextResponse.next();
   // Vérification d'un reçu de la vraie caisse (QR code) et écran client : publics,
   // sans session (ils ne donnent accès à rien d'autre).
   if (pathname.startsWith('/r/') || pathname === '/ecran-client' || pathname === '/sw.js') return NextResponse.next();
