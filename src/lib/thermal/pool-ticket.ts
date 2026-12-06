@@ -2,7 +2,7 @@
 // pour un contrôle d'un coup d'œil à l'entrée de la piscine.
 import { formatMoney, plainText } from '@/lib/format';
 import type { PrintSettings } from './settings';
-import { logoReady } from './ticket';
+import { logoReady, makeQr } from './ticket';
 
 export type PoolTicket = {
   shopName: string;
@@ -18,7 +18,13 @@ export type PoolTicket = {
   count: number;
   cashier: string;
   payment: string;
+  /** Lien du QR code : page publique de vérification du ticket. */
+  verifyUrl?: string;
 };
+
+export function poolVerifyUrl(key: string): string {
+  return `${window.location.origin}/p/${key}`;
+}
 
 const DARKNESS = { clair: 110, normal: 150, fonce: 190 } as const;
 const TEXT_SCALE = { petit: 0.85, normal: 1, grand: 1.2 } as const;
@@ -83,7 +89,8 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
     y += 10;
   };
 
-  if (S.logo) {
+  // Logo toujours imprimé sur le ticket de piscine (même si désactivé pour les reçus).
+  {
     const img = await logoReady();
     if (img) {
       g.imageSmoothingEnabled = false;
@@ -118,6 +125,19 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
   pair('Paiement', t.payment);
   pair('Caissier', t.cashier);
   hr();
+  if (t.verifyUrl) {
+    // QR toujours imprimé : gros carrés, lisibles malgré la bavure de l'impression thermique.
+    const q = makeQr(t.verifyUrl);
+    const n = q.getModuleCount();
+    const cell = Math.max(3, Math.min(Math.max(4, Math.min(8, Math.floor(300 / (n + 4)))), Math.floor((W - 2 * M) / (n + 4))));
+    const size = n * cell;
+    const x0 = Math.round((W - size) / 2);
+    y += cell;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x0 + c * cell, y + r * cell, cell, cell);
+    y += size + cell;
+    center('Scannez pour vérifier ce ticket', 18);
+    hr();
+  }
   center('À présenter à l’entrée de la piscine', 18);
   y += Math.round(Math.max(0, Math.min(40, S.feed)) * 8);
 

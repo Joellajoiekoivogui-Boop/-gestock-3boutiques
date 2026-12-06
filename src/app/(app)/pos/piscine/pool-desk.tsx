@@ -16,7 +16,7 @@ import { formatMoney } from '@/lib/format';
 import { enqueue } from '@/lib/offline/queue';
 import { POOL_PAYMENT_LABELS, poolTicketNumber, type PoolKind, type PoolPayment, type PoolPrice } from '@/lib/pool';
 import { printCanvases, printErrorMessage } from '@/lib/thermal/printers';
-import { poolDateParts, poolTicketCanvas, type PoolTicket } from '@/lib/thermal/pool-ticket';
+import { poolDateParts, poolTicketCanvas, poolVerifyUrl, type PoolTicket } from '@/lib/thermal/pool-ticket';
 import type { Recap } from '@/lib/thermal/recap';
 import { loadSettings } from '@/lib/thermal/settings';
 import { cn } from '@/lib/utils';
@@ -183,6 +183,7 @@ export function PoolDesk({
         count: s.quantity,
         cashier: s.cashier,
         payment: POOL_PAYMENT_LABELS[s.payment],
+        verifyUrl: poolVerifyUrl(s.key),
       };
       list.push(await poolTicketCanvas(t, S));
     }

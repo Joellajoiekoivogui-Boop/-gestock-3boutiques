@@ -1273,6 +1273,8 @@ async function piscineCanvas(t, S = printSettings) {
   const hr = () => { y += 4; for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2); y += 10; };
   const now = new Date(), next = new Date(now.getTime() + 86400000);
   const dd = (d) => d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  await logoReady();
+  if (LOGO_IMG.naturalWidth) { const lw = LOGO_IMG.naturalWidth, lh = LOGO_IMG.naturalHeight; g.imageSmoothingEnabled = false; g.drawImage(LOGO_IMG, Math.round((W - lw) / 2), y, lw, lh); g.imageSmoothingEnabled = true; y += lh + 6; }
   center('Nabele Plus 2', 24, true); center('TICKET PISCINE', 30, true); hr();
   font(40, true); const bh = Math.round(40 * k * 1.35); g.fillRect(M, y, W - 2 * M, bh); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(POOL[t.pool].label.toUpperCase(), W / 2, y + Math.round(bh * 0.15)); g.fillStyle = '#000'; y += bh + 10;
   center(now.toLocaleDateString('fr-FR', { weekday: 'long' }).toUpperCase(), 28, true);
@@ -1281,6 +1283,11 @@ async function piscineCanvas(t, S = printSettings) {
   g.fillText(dd(now), W / 2, y); y += Math.round(px * 1.15);
   center(t.pool === 'nuitee' ? `Nuit du ${dd(now).slice(0, 5)} au ${dd(next).slice(0, 5)}` : 'Valable ce jour uniquement', 22, t.pool === 'nuitee');
   hr(); pair('Prix', money(t.price)); pair('Ticket', `${t.no}  (${t.i}/${t.n})`); pair('Heure', t.time); pair('Paiement', t.pay === 'om' ? 'Orange Money' : 'Espèces'); pair('Caissier', t.by); hr();
+  // QR (démo : il contient le détail du ticket ; dans l'application, le lien de vérification).
+  const q = makeQr(`Ticket piscine ${t.no} ${POOL[t.pool].label} ${dd(now)} (${t.i}/${t.n}) - démonstration`), n = q.getModuleCount();
+  const cell = Math.max(3, Math.min(Math.max(4, Math.min(8, Math.floor(300 / (n + 4)))), Math.floor((W - 2 * M) / (n + 4)))), size = n * cell, x0 = Math.round((W - size) / 2);
+  y += cell; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x0 + c * cell, y + r * cell, cell, cell); y += size + cell;
+  center('Scannez pour vérifier ce ticket', 18); hr();
   center('À présenter à l’entrée de la piscine', 18); y += 24;
   const out = document.createElement('canvas'); out.width = W; out.height = y; out.getContext('2d').drawImage(cv, 0, 0); return out;
 }
