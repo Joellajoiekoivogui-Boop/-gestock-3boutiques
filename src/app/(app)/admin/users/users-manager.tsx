@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { KeyRound, Loader2, Pencil, UserPlus } from 'lucide-react';
+import { KeyRound, Loader2, Pencil, Store, UserPlus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
@@ -102,7 +102,7 @@ function ShopField({
   );
 }
 
-function CreateUserDialog({ onClose, shops }: { onClose: () => void; shops: Shop[] }) {
+function CreateUserDialog({ onClose, shops, defaultShopId }: { onClose: () => void; shops: Shop[]; defaultShopId?: string | null }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const form = useForm<CreateUserValues>({
@@ -113,7 +113,7 @@ function CreateUserDialog({ onClose, shops }: { onClose: () => void; shops: Shop
       password: '',
       role: 'cashier',
       permissions: [],
-      shopId: shops.length === 1 ? shops[0]?.id : null,
+      shopId: defaultShopId ?? (shops.length === 1 ? shops[0]?.id : null),
     },
   });
   const { errors } = form.formState;
@@ -339,10 +339,100 @@ export function UsersManager({
   shops?: Shop[];
 }) {
   const shopName = new Map(shops.map((s) => [s.id, s.name]));
-  const [creating, setCreating] = useState(false);
+  // Nouvel utilisateur : false = fermé ; sinon la boutique proposée (ou null).
+  const [creating, setCreating] = useState<false | { shopId: string | null }>(false);
   const [editing, setEditing] = useState<ProfileRow | null>(null);
   const [password, setPassword] = useState<ProfileRow | null>(null);
   const permissionLabel = new Map<string, string>(PERMISSIONS.map((p) => [p.key, p.label]));
+
+  const admins = users.filter((u) => u.role === 'admin');
+  const cashiers = users.filter((u) => u.role !== 'admin');
+  const known = new Set(shops.map((s) => s.id));
+  const orphans = cashiers.filter((u) => !u.shop_id || !known.has(u.shop_id));
+
+  const card = (u: ProfileRow) => {
+    const initials = (u.full_name || u.email || '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w.charAt(0).toUpperCase())
+      .join('');
+    return (
+      <li key={u.id}>
+        <article className={cn('flex h-full flex-col rounded-xl bg-card p-5 shadow-card', !u.is_active && 'opacity-70')}>
+          <div className="flex items-start gap-4">
+            <span
+              aria-hidden
+              className={cn(
+                'flex size-12 shrink-0 items-center justify-center rounded-full font-serif text-lg font-bold',
+                u.role === 'admin' ? 'bg-forest text-forest-foreground' : 'bg-forest-soft text-forest',
+              )}
+            >
+              {initials}
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate text-lg leading-snug font-bold">{u.full_name || '—'}</h3>
+              <p className="truncate text-sm text-muted-foreground">{u.email}</p>
+              {u.id === currentUserId && (
+                <Badge className="mt-1 border-transparent bg-forest-soft text-forest">Votre compte</Badge>
+              )}
+            </div>
+            {u.is_active ? (
+              <Badge className="border-transparent bg-forest-soft text-forest">Actif</Badge>
+            ) : (
+              <Badge variant="destructive">Désactivé</Badge>
+            )}
+          </div>
+          <dl className="mt-4 grid gap-2 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Rôle</dt>
+              <dd className="font-semibold">{ROLE_LABELS[u.role]}</dd>
+            </div>
+            {shops.length > 0 && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">Boutique</dt>
+                <dd className={cn('font-semibold', u.role !== 'admin' && !u.shop_id && 'text-destructive')}>
+                  {u.role === 'admin' ? 'Toutes' : u.shop_id ? (shopName.get(u.shop_id) ?? '—') : 'À choisir'}
+                </dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">Compte créé le</dt>
+              <dd className="tabular-nums">{formatDate(u.created_at)}</dd>
+            </div>
+          </dl>
+          <div className="mt-3 mb-4 flex flex-wrap gap-1.5">
+            {u.role === 'admin' ? (
+              <Badge variant="secondary">Tous les droits</Badge>
+            ) : !u.permissions.some((p) => permissionLabel.has(p)) ? (
+              <Badge variant="secondary">Caisse et ses ventes</Badge>
+            ) : (
+              u.permissions.filter((p) => permissionLabel.has(p)).map((p) => (
+                <Badge key={p} variant="secondary">
+                  {permissionLabel.get(p) ?? p}
+                </Badge>
+              ))
+            )}
+          </div>
+          <div className="mt-auto flex gap-2 border-t pt-3">
+            <Button variant="outline" size="sm" className="flex-1" onClick={() => setEditing(u)} aria-label={`Modifier ${u.full_name}`}>
+              <Pencil /> Modifier
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-1"
+              onClick={() => setPassword(u)}
+              disabled={!canManageAuth}
+              aria-label={`Changer le mot de passe de ${u.full_name}`}
+            >
+              <KeyRound /> Mot de passe
+            </Button>
+          </div>
+        </article>
+      </li>
+    );
+  };
 
   return (
     <>
@@ -354,96 +444,58 @@ export function UsersManager({
         ) : (
           <span />
         )}
-        <Button onClick={() => setCreating(true)} disabled={!canManageAuth}>
+        <Button onClick={() => setCreating({ shopId: null })} disabled={!canManageAuth}>
           <UserPlus /> Nouvel utilisateur
         </Button>
       </div>
-      <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {users.map((u) => {
-          const initials = (u.full_name || u.email || '')
-            .split(/\s+/)
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((w) => w.charAt(0).toUpperCase())
-            .join('');
-          return (
-            <li key={u.id}>
-              <article className={cn('flex h-full flex-col rounded-xl bg-card p-5 shadow-card', !u.is_active && 'opacity-70')}>
-                <div className="flex items-start gap-4">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'flex size-12 shrink-0 items-center justify-center rounded-full font-serif text-lg font-bold',
-                      u.role === 'admin' ? 'bg-forest text-forest-foreground' : 'bg-forest-soft text-forest',
-                    )}
-                  >
-                    {initials}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-lg leading-snug font-bold">{u.full_name || '—'}</h3>
-                    <p className="truncate text-sm text-muted-foreground">{u.email}</p>
-                    {u.id === currentUserId && (
-                      <Badge className="mt-1 border-transparent bg-forest-soft text-forest">Votre compte</Badge>
-                    )}
-                  </div>
-                  {u.is_active ? (
-                    <Badge className="border-transparent bg-forest-soft text-forest">Actif</Badge>
-                  ) : (
-                    <Badge variant="destructive">Désactivé</Badge>
-                  )}
-                </div>
-                <dl className="mt-4 grid gap-2 text-sm">
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-muted-foreground">Rôle</dt>
-                    <dd className="font-semibold">{ROLE_LABELS[u.role]}</dd>
-                  </div>
-                  {shops.length > 0 && (
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-muted-foreground">Boutique</dt>
-                      <dd className={cn('font-semibold', u.role !== 'admin' && !u.shop_id && 'text-destructive')}>
-                        {u.role === 'admin' ? 'Toutes' : u.shop_id ? (shopName.get(u.shop_id) ?? '—') : 'À choisir'}
-                      </dd>
-                    </div>
-                  )}
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-muted-foreground">Compte créé le</dt>
-                    <dd className="tabular-nums">{formatDate(u.created_at)}</dd>
-                  </div>
-                </dl>
-                <div className="mt-3 mb-4 flex flex-wrap gap-1.5">
-                  {u.role === 'admin' ? (
-                    <Badge variant="secondary">Tous les droits</Badge>
-                  ) : !u.permissions.some((p) => permissionLabel.has(p)) ? (
-                    <Badge variant="secondary">Caisse et ses ventes</Badge>
-                  ) : (
-                    u.permissions.filter((p) => permissionLabel.has(p)).map((p) => (
-                      <Badge key={p} variant="secondary">
-                        {permissionLabel.get(p) ?? p}
-                      </Badge>
-                    ))
-                  )}
-                </div>
-                <div className="mt-auto flex gap-2 border-t pt-3">
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => setEditing(u)} aria-label={`Modifier ${u.full_name}`}>
-                    <Pencil /> Modifier
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setPassword(u)}
-                    disabled={!canManageAuth}
-                    aria-label={`Changer le mot de passe de ${u.full_name}`}
-                  >
-                    <KeyRound /> Mot de passe
+      {/* Rangés par boutique : on voit d'un coup d'œil les caissières de chacune. */}
+      {shops.length === 0 ? (
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{users.map(card)}</ul>
+      ) : (
+        <div className="space-y-8">
+          {shops.map((shop) => {
+            const rows = cashiers.filter((u) => u.shop_id === shop.id);
+            const active = rows.filter((u) => u.is_active).length;
+            return (
+              <section key={shop.id} aria-labelledby={`shop-${shop.id}`} className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 id={`shop-${shop.id}`} className="flex flex-wrap items-center gap-2 font-serif text-xl font-bold">
+                    <Store className="size-5 text-primary-strong" aria-hidden /> {shop.name}
+                    <span className="text-base font-semibold text-muted-foreground">
+                      · {active} caissière{active > 1 ? 's' : ''} active{active > 1 ? 's' : ''}
+                    </span>
+                  </h2>
+                  <Button variant="outline" size="sm" onClick={() => setCreating({ shopId: shop.id })} disabled={!canManageAuth}>
+                    <UserPlus /> Ajouter une caissière
                   </Button>
                 </div>
-              </article>
-            </li>
-          );
-        })}
-      </ul>
-      {creating && <CreateUserDialog shops={shops} onClose={() => setCreating(false)} />}
+                {rows.length ? (
+                  <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{rows.map(card)}</ul>
+                ) : (
+                  <p className="rounded-xl bg-card px-5 py-4 text-muted-foreground shadow-card">Aucune caissière pour l’instant.</p>
+                )}
+              </section>
+            );
+          })}
+          {orphans.length > 0 && (
+            <section aria-labelledby="shop-none" className="space-y-3">
+              <h2 id="shop-none" className="font-serif text-xl font-bold text-destructive">
+                Boutique à choisir · {orphans.length}
+              </h2>
+              <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{orphans.map(card)}</ul>
+            </section>
+          )}
+          {admins.length > 0 && (
+            <section aria-labelledby="shop-admins" className="space-y-3">
+              <h2 id="shop-admins" className="font-serif text-xl font-bold">
+                Administrateurs · toutes les boutiques
+              </h2>
+              <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{admins.map(card)}</ul>
+            </section>
+          )}
+        </div>
+      )}
+      {creating && <CreateUserDialog shops={shops} defaultShopId={creating.shopId} onClose={() => setCreating(false)} />}
       {editing && <EditUserDialog
           shops={shops}
           user={editing}

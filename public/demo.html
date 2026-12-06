@@ -233,6 +233,13 @@ td .sub { display: none; color: var(--muted-ink); font-size: 13px; }
 /* Rôle de démonstration, stocks, impression */
 .shopbar .sep { flex: 1; min-width: 12px; }
 .shopbar .rs { display: none; }
+.stsec { display: grid; gap: 12px; margin-top: 22px; }
+.stlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.staff { background: var(--card, #fff); border-radius: 16px; padding: 16px; box-shadow: 0 1px 3px rgb(2 32 66 / 0.08); display: grid; gap: 12px; }
+.staff.off { opacity: .65; }
+.staff .sthead { display: flex; align-items: center; gap: 12px; }
+.staff .who2 { flex: 1; min-width: 0; display: grid; } .staff .who2 b, .staff .who2 small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.staff dl { margin: 0; display: grid; gap: 4px; font-size: 14px; } .staff dl div { display: flex; justify-content: space-between; gap: 8px; } .staff dt { color: var(--muted-ink); } .staff dd { margin: 0; font-weight: 600; }
 @media (max-width: 600px) { .shopbar .rl { display: none; } .shopbar .rs { display: inline; } .shopbar button[data-role] { padding: 0 12px; } }
 .shopbar button.cdbtn { display: flex; align-items: center; gap: 6px; border: 1px solid #5fd3f3; color: #5fd3f3; position: sticky; left: 0; z-index: 1; background: var(--forest); box-shadow: -16px 0 0 var(--forest); }
 .shopbar button.cdbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -463,6 +470,7 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
       <button type="button" class="tab" data-view="achats"><svg viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Achats</button>
       <button type="button" class="tab" data-view="produits" data-admin><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>Produits</button>
       <button type="button" class="tab" data-view="stocks" data-admin><svg viewBox="0 0 24 24"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></svg>Stocks</button>
+      <button type="button" class="tab" data-view="utilisateurs" data-admin><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Utilisateurs</button>
     </nav>
     <div class="who" id="who"></div>
   </div>
@@ -499,7 +507,7 @@ const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashi
 // Boutique de chaque caissière ; celle de Nabele Plus 2 vend aussi les tickets de piscine.
 const CASHIER_SHOP = { cashier: 'np1', cashier2: 'np2' };
 const canPool = () => state.role === 'admin' || state.role === 'cashier2';
-const ADMIN_VIEWS = ['bord', 'piscine', 'produits', 'stocks', 'impression'];
+const ADMIN_VIEWS = ['bord', 'piscine', 'produits', 'stocks', 'impression', 'utilisateurs'];
 const isAdminRole = () => state.role === 'admin';
 const MIN_STOCK = 5;
 const nowTime = () => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -527,6 +535,7 @@ const hadCredit = (s) => creditPart(s) > 0;
 const sumDue = (rows) => rows.reduce((t, s) => t + due(s), 0);
 const payText = (s) => (s.pay === 'other' && s.parts ? s.parts.map((x) => `${PART_LABEL[x.m]} ${fmt(x.a)}`).join(' + ') : payLabel(s.pay));
 const ICONS = {
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   waves: '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
   list: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
@@ -1397,6 +1406,70 @@ function viewProduits() {
         <td><div class="acts"><button type="button" class="btn" data-prodedit="${p.id}" aria-label="Modifier ${esc(p.name)}">${icon('pencil')}<span class="hide-sm">Modifier</span></button></div></td></tr>`).join('')}
     </tbody></table></div></div></div>`;
 }
+// ───────── Utilisateurs (administrateur) : les caissières de chaque boutique ─────────
+// Démo : aucun compte n'est vraiment créé et aucun mot de passe n'est gardé.
+state.staff = [
+  { id: 'u1', key: 'admin', name: 'Mariama Sylla', email: 'gerant@exemple.com', role: 'admin', shop: null, active: true },
+  { id: 'u2', key: 'cashier', name: 'Awa Camara', email: 'caisse1@exemple.com', role: 'cashier', shop: 'np1', active: true },
+  { id: 'u3', key: 'cashier2', name: 'Ibrahima Barry', email: 'caisse2@exemple.com', role: 'cashier', shop: 'np2', active: true },
+];
+function staffCard(u) {
+  const ini = u.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  return `<li class="staff${u.active ? '' : ' off'}"><div class="sthead"><span class="initials" aria-hidden="true">${esc(ini)}</span>
+    <span class="who2"><b>${esc(u.name)}</b><small>${esc(u.email)}</small></span>${u.active ? '<span class="badge">Actif</span>' : '<span class="badge warn">Désactivé</span>'}</div>
+    <dl><div><dt>Rôle</dt><dd>${u.role === 'admin' ? 'Administrateur' : 'Caissier'}</dd></div><div><dt>Boutique</dt><dd>${u.role === 'admin' ? 'Toutes' : esc(shopName(u.shop))}</dd></div></dl>
+    <button type="button" class="btn" data-useredit="${u.id}" aria-label="Modifier ${esc(u.name)}">${icon('pencil')} Modifier</button></li>`;
+}
+function viewUtilisateurs() {
+  const cashiers = state.staff.filter((u) => u.role !== 'admin'), admins = state.staff.filter((u) => u.role === 'admin');
+  const section = (sh) => { const rows = cashiers.filter((u) => u.shop === sh.id), n = rows.filter((u) => u.active).length;
+    return `<section class="stsec"><div class="phead" style="margin:0"><h2 class="serif" style="font-size:22px;display:flex;align-items:center;gap:8px">${icon('store')} ${esc(sh.name)} <small style="font-size:15px;color:var(--muted-ink);font-weight:600">· ${n} caissière${n > 1 ? 's' : ''} active${n > 1 ? 's' : ''}</small></h2>
+      <button type="button" class="btn" data-useradd="${sh.id}">${icon('plus')} Ajouter une caissière</button></div>
+      ${rows.length ? `<ul class="stlist">${rows.map(staffCard).join('')}</ul>` : '<p class="panel" style="padding:16px 20px;color:var(--muted-ink)">Aucune caissière pour l’instant.</p>'}</section>`; };
+  return `<div class="page">
+    <div class="phead"><div><h1>Utilisateurs</h1><p>Le personnel de chaque boutique : nom complet, e-mail de connexion, boutique. Réservé à l’administrateur.</p></div>
+      <button type="button" class="btn green" data-useradd="">${icon('plus')} Nouvel utilisateur</button></div>
+    <p class="credits">Démonstration : aucun compte n’est vraiment créé et les mots de passe ne sont pas gardés. Dans l’application, chaque caissière se connecte avec cet e-mail et son mot de passe, et ne voit que sa boutique.</p>
+    ${SHOPS.map(section).join('')}
+    <section class="stsec"><h2 class="serif" style="font-size:22px">Administrateurs · toutes les boutiques</h2><ul class="stlist">${admins.map(staffCard).join('')}</ul></section></div>`;
+}
+function userDialog(id, shop) {
+  const u = id ? state.staff.find((x) => x.id === id) : null;
+  const sh = u ? u.shop : shop || null, role = u ? u.role : 'cashier';
+  document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="us-title"><form class="dialog" id="user-form" data-id="${id || ''}" novalidate>
+    <div><h2 id="us-title" style="font-size:26px">${u ? 'Modifier ' + esc(u.name) : 'Nouvel utilisateur'}</h2><p style="color:var(--muted-ink)">${u ? esc(u.email) : 'Le compte est actif immédiatement. Mot de passe : 10 caractères minimum, lettres et chiffres.'}</p></div>
+    <label class="f">Nom complet (prénom et nom)<input id="us-name" type="text" value="${u ? esc(u.name) : ''}" maxlength="120" autocomplete="off"></label>
+    ${u ? '' : `<label class="f">E-mail<input id="us-email" type="email" maxlength="200" autocomplete="off"></label>
+    <label class="f">Mot de passe provisoire<input id="us-pass" type="text" maxlength="72" autocomplete="new-password"></label>`}
+    <label class="f">Rôle<select id="us-role" ${u && u.id === 'u1' ? 'disabled' : ''}><option value="cashier"${role === 'cashier' ? ' selected' : ''}>Caissier</option><option value="admin"${role === 'admin' ? ' selected' : ''}>Administrateur</option></select></label>
+    <label class="f" id="us-shopf" ${role === 'admin' ? 'hidden' : ''}>Boutique<select id="us-shop"><option value="">— Choisir —</option>${SHOPS.map((x) => `<option value="${x.id}"${sh === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select><small style="color:var(--muted-ink)">La caissière ne voit et ne vend que dans cette boutique.</small></label>
+    ${u && u.id !== 'u1' ? `<label style="display:flex;gap:10px;align-items:center;font-weight:600"><input id="us-active" type="checkbox"${u.active ? ' checked' : ''} style="width:20px;height:20px"> Compte actif</label>` : ''}
+    <p class="err" id="us-err" role="alert"></p>
+    <div class="dactions"><button type="submit" class="btn green">${icon('ok')} ${u ? 'Enregistrer' : 'Créer le compte'}</button><button type="button" class="btn" data-close style="grid-column:1/-1">Annuler</button></div>
+  </form></div>`;
+  document.getElementById('us-role').onchange = (e) => { document.getElementById('us-shopf').hidden = e.target.value === 'admin'; };
+  document.getElementById('us-name').focus();
+}
+function submitUser(form) {
+  const id = form.dataset.id, u = id ? state.staff.find((x) => x.id === id) : null, err = document.getElementById('us-err');
+  const name = document.getElementById('us-name').value.trim().replace(/\s+/g, ' '), role = document.getElementById('us-role').value, shop = role === 'admin' ? null : document.getElementById('us-shop').value;
+  if (name.length < 2) { err.textContent = 'Indiquez le prénom et le nom.'; return; }
+  if (role !== 'admin' && !shop) { err.textContent = 'Choisissez la boutique de ce caissier.'; return; }
+  if (!u) {
+    const email = document.getElementById('us-email').value.trim().toLowerCase(), pass = document.getElementById('us-pass').value;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Adresse e-mail invalide.'; return; }
+    if (state.staff.some((x) => x.email === email)) { err.textContent = 'Cette adresse e-mail est déjà utilisée.'; return; }
+    if (pass.length < 10 || !/[A-Za-z]/.test(pass) || !/\d/.test(pass)) { err.textContent = 'Mot de passe : 10 caractères minimum, avec des lettres et des chiffres.'; return; }
+    state.staff.push({ id: 'u' + Date.now(), name, email, role, shop, active: true });
+    state.flash = `Compte de ${name} créé${shop ? ' — ' + shopName(shop) : ''} (démo : rien n’est enregistré).`;
+  } else {
+    const active = document.getElementById('us-active') ? document.getElementById('us-active').checked : true;
+    Object.assign(u, { name, role: u.id === 'u1' ? 'admin' : role, shop: u.id === 'u1' ? null : shop, active });
+    if (u.key && USERS[u.key]) USERS[u.key].name = name;
+    state.flash = `${name} : modifications enregistrées (démo).`;
+  }
+  document.getElementById('modal').innerHTML = ''; render();
+}
 function productDialog(id) {
   const p = id === 'new' ? null : prod(id);
   state.prodImg = p ? p.img || null : null;
@@ -1492,13 +1565,13 @@ function renderBottom() {
     ? `<button type="button" class="round" data-cart-toggle aria-label="Panier (${cartCount()})">${icon('bag')}Panier${cartCount() ? `<span class="count">${cartCount()}</span>` : ''}</button>`
     : `<button type="button" class="round" data-view="caisse" aria-label="Ouvrir la caisse">${icon('bag')}Caisse</button>`;
   document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('')
-    + (admin ? `<button type="button" data-more ${['produits', 'stocks'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : canPool() ? '' : spacer);
+    + (admin ? `<button type="button" data-more ${['produits', 'stocks', 'utilisateurs'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : canPool() ? '' : spacer);
 }
 function moreMenu() {
   const item = ([v, ic, label]) => `<button type="button" class="btn" data-view="${v}" style="justify-content:flex-start;width:100%">${icon(ic)} ${label}</button>`;
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="more-title"><div class="dialog">
     <h2 id="more-title" style="font-size:24px">Plus</h2>
-    ${[['produits', 'pencil', 'Produits (nom, prix, photo)'], ['stocks', 'boxes', 'Stocks']].map(item).join('')}
+    ${[['produits', 'pencil', 'Produits (nom, prix, photo)'], ['stocks', 'boxes', 'Stocks'], ['utilisateurs', 'users', 'Utilisateurs (caissières)']].map(item).join('')}
     <button type="button" class="btn ghost" data-close>Fermer</button></div></div>`;
 }
 
@@ -1525,7 +1598,7 @@ function render() {
   document.querySelectorAll('.tabs [data-view]').forEach((b) => b.toggleAttribute('aria-current', false));
   document.querySelector(`.tabs [data-view="${state.view === 'dossier' ? 'credits' : state.view === 'impression' ? 'bord' : state.view}"]`).setAttribute('aria-current', 'page');
   setNote();
-  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, piscine: viewPiscine, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression })[state.view]();
+  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, piscine: viewPiscine, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression, utilisateurs: viewUtilisateurs })[state.view]();
   document.getElementById('main').innerHTML = html;
   if (state.flash) {
     document.querySelector('.flash')?.remove();
@@ -1571,6 +1644,8 @@ document.addEventListener('click', (e) => {
   }
   else if (d.stock) { state.stockErr = ''; stockDialog(d.stock, d.type); }
   else if (d.prodedit) productDialog(d.prodedit);
+  else if ('useradd' in d) userDialog(null, d.useradd);
+  else if (d.useredit) userDialog(d.useredit);
   else if ('more' in d) moreMenu();
   else if (d.poolkind) { state.pool.kind = d.poolkind; render(); }
   else if (d.poolq) { state.pool.q = Math.max(1, Math.min(50, state.pool.q + Number(d.poolq))); render(); }
@@ -1629,6 +1704,7 @@ document.addEventListener('submit', (e) => {
     state.achErr = {}; render(); document.getElementById('ach-label').focus();
     return;
   }
+  if (e.target.id === 'user-form') { e.preventDefault(); submitUser(e.target); return; }
   if (e.target.id === 'prod-form') {
     e.preventDefault();
     const id = e.target.dataset.id, name = document.getElementById('pd-name').value.trim().replace(/\s+/g, ' ');
@@ -1918,7 +1994,7 @@ function showCustomerDisplay() {
   document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
 }
 
-const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'piscine', 'achats', 'produits', 'stocks', 'impression'];
+const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'piscine', 'achats', 'produits', 'stocks', 'impression', 'utilisateurs'];
 const start = location.hash.slice(1);
 // Lien direct côté caissière : demo.html?role=caissiere (Nabele Plus 1) ou ?role=caissiere2 (Nabele Plus 2, piscine).
 { const r = { caissiere: 'cashier', caissier: 'cashier', caissiere2: 'cashier2', caissier2: 'cashier2' }[(new URLSearchParams(location.search).get('role') || '').toLowerCase()];
