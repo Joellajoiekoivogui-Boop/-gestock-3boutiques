@@ -495,7 +495,7 @@ const PRODUCTS = [
 const SHOPS = [{ id: 'np1', name: 'Nabele Plus 1' }, { id: 'np2', name: 'Nabele Plus 2' }];
 const shopName = (id) => (SHOPS.find((x) => x.id === id) || { name: '' }).name;
 // Rôle de démonstration : l'administrateur voit tout ; le caissier est rattaché à Nabele Plus 1.
-const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashier: { name: 'Awa Camara', label: 'Caissier · Nabele Plus 1' }, cashier2: { name: 'Fatoumata Bah', label: 'Caissier · Nabele Plus 2 (piscine)' } };
+const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashier: { name: 'Awa Camara', label: 'Caissier · Nabele Plus 1' }, cashier2: { name: 'Ibrahima Barry', label: 'Caissier · Nabele Plus 2 (piscine)' } };
 // Boutique de chaque caissière ; celle de Nabele Plus 2 vend aussi les tickets de piscine.
 const CASHIER_SHOP = { cashier: 'np1', cashier2: 'np2' };
 const canPool = () => state.role === 'admin' || state.role === 'cashier2';
@@ -580,11 +580,14 @@ function openDossier(name, phone) {
 const isToday = (s) => !s.before;
 // Ce que montre la boutique choisie en haut (« all » = les deux).
 const inShop = (x) => state.shop === 'all' || x.shop === state.shop;
-const shopSales = () => state.sales.filter(inShop);
-const shopExpenses = () => state.expenses.filter(inShop);
+// Caissière : seulement SA boutique et SES opérations (comme dans l'application).
+const mine = (x) => state.role === 'admin' || x.by === USERS[state.role].name;
+const mySales = () => state.sales.filter(mine);
+const shopSales = () => state.sales.filter((x) => inShop(x) && mine(x));
+const shopExpenses = () => state.expenses.filter((x) => inShop(x) && mine(x));
 const sumAmount = (rows) => rows.reduce((t, r) => t + r.amount, 0);
 const unpaid = (s) => due(s) > 0;
-const owed = (c) => sumDue(state.sales.filter((s) => s.customerId === c.id));
+const owed = (c) => sumDue(mySales().filter((s) => s.customerId === c.id));
 const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 // Chiffres du jour : ventes du jour − crédits non payés du jour + anciens crédits réglés aujourd'hui.
 // … moins les dépenses payées avec l'argent de la caisse.
@@ -1190,21 +1193,22 @@ function viewBord() {
 
 function viewCredits() {
   const q = norm(state.q.trim()), d = state.q.replace(/\D/g, '');
-  const list = state.customers.filter((c) => !q || norm(c.name).includes(q) || (d.length >= 3 && c.phone.replace(/\D/g, '').includes(d)))
+  const base = state.customers.filter((c) => state.role === 'admin' || mySales().some((s) => s.customerId === c.id));
+  const list = base.filter((c) => (!q || norm(c.name).includes(q) || (d.length >= 3 && c.phone.replace(/\D/g, '').includes(d))))
     .sort((a, b) => owed(b) - owed(a) || a.name.localeCompare(b.name));
-  const rest = sumDue(state.sales), debtors = state.customers.filter((c) => owed(c) > 0).length;
+  const rest = sumDue(mySales()), debtors = base.filter((c) => owed(c) > 0).length;
   return `<div class="page">
     <div class="phead"><div><h1>Clients à crédit</h1><p>Un dossier par client : ce qu’il doit et l’historique de ses crédits.</p></div></div>
-    ${banner('Reste à encaisser', money(rest), [['Clients qui doivent', debtors], ['Dossiers', state.customers.length]])}
+    ${banner('Reste à encaisser', money(rest), [['Clients qui doivent', debtors], ['Dossiers', base.length]])}
     <div class="search" style="max-width:460px">${icon('search')}<input id="q" type="search" placeholder="Rechercher un client (nom ou téléphone)" aria-label="Rechercher un client" value="${esc(state.q)}" autocomplete="off"></div>
-    ${list.length ? `<ul class="clients">${list.map((c) => { const o = owed(c), n = state.sales.filter((s) => s.customerId === c.id).length; return `<li><button type="button" class="client" data-dossier="${c.id}">
+    ${list.length ? `<ul class="clients">${list.map((c) => { const o = owed(c), n = mySales().filter((s) => s.customerId === c.id).length; return `<li><button type="button" class="client" data-dossier="${c.id}">
       <span class="initials" aria-hidden="true">${initials(c.name)}</span><span class="who2"><b>${esc(c.name)}</b><small>${esc(c.phone || 'Pas de téléphone')} · ${n} crédit(s)</small></span>
       <span class="owe">${o ? `<small>Doit</small>${money(o)}` : '<span class="badge">À jour</span>'}</span></button></li>`; }).join('')}</ul>`
       : '<div class="panel empty" style="padding:32px;text-align:center"><b>Aucun client trouvé</b></div>'}</div>`;
 }
 function viewDossier() {
   const c = customer(state.dossier);
-  const rows = state.sales.filter((s) => s.customerId === c.id), o = owed(c), paid = rows.filter((s) => s.paid).reduce((t, s) => t + creditPart(s), 0);
+  const rows = mySales().filter((s) => s.customerId === c.id), o = owed(c), paid = rows.filter((s) => s.paid).reduce((t, s) => t + creditPart(s), 0);
   return `<div class="page">
     <div><button type="button" class="back" data-view="credits">${icon('back')} Tous les clients</button></div>
     <div class="phead"><div><h1>${esc(c.name)}</h1><p>${esc(c.phone || 'Pas de téléphone')} · Dossier ouvert ${c.since === 'Aujourd’hui' ? 'aujourd’hui' : 'le ' + esc(c.since)}</p></div></div>
@@ -1252,7 +1256,7 @@ function viewStocks() {
 // date en très gros caractères.
 const POOL = { journee: { label: 'Journée', price: 50000, hours: 'de 12h à 18h' }, nuitee: { label: 'Nuitée', price: 70000, hours: 'de 20h à minuit' } };
 function viewPiscine() {
-  const ps = state.pool, list = ps.sales, valid = list.filter((x) => !x.cancelled);
+  const ps = state.pool, list = ps.sales.filter(mine), valid = list.filter((x) => !x.cancelled);
   const tot = (f) => valid.filter(f).reduce((n, x) => n + x.q * x.price, 0), ppl = (f) => valid.filter(f).reduce((n, x) => n + x.q, 0);
   const total = tot(() => true), k = POOL[ps.kind];
   const tile = (label, a, b = '') => `<div style="background:var(--muted);border-radius:14px;padding:12px"><div style="color:var(--muted-ink);font-size:13px">${label}</div><b style="font-size:20px">${a}</b>${b ? `<div style="font-size:13px">${b}</div>` : ''}</div>`;
@@ -1500,7 +1504,7 @@ function moreMenu() {
 
 function renderShopbar() {
   const opts = [{ id: 'all', name: 'Toutes les boutiques' }, ...SHOPS];
-  const roles = `<span class="sep"></span><span class="lbl">Voir comme</span><span role="group" aria-label="Voir la démo comme" style="display:flex;gap:4px">${[['admin', 'Administrateur', 'Admin'], ['cashier', 'Caissier NP1', 'Caisse 1'], ['cashier2', 'Caissier NP2', 'Caisse 2']]
+  const roles = state.locked ? '' : `<span class="sep"></span><span class="lbl">Voir comme</span><span role="group" aria-label="Voir la démo comme" style="display:flex;gap:4px">${[['admin', 'Administrateur', 'Admin'], ['cashier', 'Caissier NP1', 'Caisse 1'], ['cashier2', 'Caissier NP2', 'Caisse 2']]
     .map(([r, l, c]) => `<button type="button" data-role="${r}" aria-pressed="${state.role === r}" aria-label="${l}"><span class="rl">${l}</span><span class="rs">${c}</span></button>`).join('')}</span>`;
   const cd = `<button type="button" class="cdbtn" data-display title="Afficher le panier sur l’écran du client">${icon('monitor')} Écran client</button>`;
   document.getElementById('shopbar').innerHTML = isAdminRole()
@@ -1561,7 +1565,7 @@ document.addEventListener('click', (e) => {
   else if ('close' in d) document.getElementById('modal').innerHTML = '';
   else if (d.receipt) printReceipt(d.receipt);
   else if (d.role) {
-    if (d.role === state.role) return;
+    if (d.role === state.role || state.locked) return;
     if (CASHIER_SHOP[d.role]) { if (state.role === 'admin') state.adminShop = state.shop; state.shop = CASHIER_SHOP[d.role]; } else state.shop = state.adminShop;
     state.role = d.role; state.cart = []; state.expErr = {}; render();
   }
@@ -1918,7 +1922,8 @@ const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'piscine', 'achats', 'prod
 const start = location.hash.slice(1);
 // Lien direct côté caissière : demo.html?role=caissiere (Nabele Plus 1) ou ?role=caissiere2 (Nabele Plus 2, piscine).
 { const r = { caissiere: 'cashier', caissier: 'cashier', caissiere2: 'cashier2', caissier2: 'cashier2' }[(new URLSearchParams(location.search).get('role') || '').toLowerCase()];
-  if (r) { state.adminShop = state.shop; state.role = r; state.shop = CASHIER_SHOP[r]; } }
+  // Lien caissière VERROUILLÉ : pas de « Voir comme », pas d'accès aux autres espaces.
+  if (r) { state.adminShop = state.shop; state.role = r; state.shop = CASHIER_SHOP[r]; state.locked = true; } }
 if (VIEWS.includes(start)) state.view = start;
 // Anciens tickets (demo.html#v=…) : on ouvre la page du reçu seule.
 if (start.startsWith('v=')) location.replace('recu.html?v=' + start.slice(2));
