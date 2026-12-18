@@ -521,7 +521,7 @@ const PRODUCTS = [
   ['Demi-poulet', 'pp', 70000, null, 'Avec salade, frites ou attiéké', 'beef'], ['Cuisse de poulet', 'pp', 60000, null, 'Avec salade, frites ou attiéké', 'beef'],
   ['Chawarma poulet', 'ch', 25000, null, '', 'cutlery'], ['Chawarma viande', 'ch', 40000, null, '', 'cutlery'],
   ['Soupe', 'af', 40000, null, '', 'soup'], ['Foufou banane', 'af', 50000, null, '', 'pot'], ['Spaghetti (pilon)', 'eu', 20000, null, '', 'cutlery'],
-  ['Café expresso', 'bo', 10000, null, '', 'coffee'], ['Coca-Cola 33 cl', 'bo', 12000, 6, '', 'cup'], ['Eau minérale 1,5 L', 'bo', 10000, 44, '', 'cup'],
+  ['Café expresso', 'bo', 10000, null, '', 'coffee'], ['Coca-Cola 33 cl', 'bo', 15000, 6, '', 'cup'], ['Eau minérale 1,5 L', 'bo', 10000, 44, '', 'cup'],
   ['Jus de bissap', 'bo', 15000, 3, 'Fait maison', 'cup'], ['Jus de gingembre', 'bo', 15000, 20, 'Fait maison', 'cup'],
 ].map(([name, cat, price, stock, desc, icon], i) => ({ id: 'p' + i, shop: 'np1', name, cat, price, stock, desc, icon }));
 // Deux boutiques : chacune a ses produits, ses prix et son stock.
@@ -546,7 +546,7 @@ function addMovement(p, type, qty, reason) {
   ['Demi-poulet', 'pp', 70000, null, 'Avec salade, frites ou attiéké', 'beef'], ['Cuisse de poulet', 'pp', 60000, null, 'Avec salade, frites ou attiéké', 'beef'],
   ['Chawarma poulet', 'ch', 25000, null, '', 'cutlery'], ['Chawarma viande', 'ch', 40000, null, '', 'cutlery'],
   ['Soupe', 'af', 40000, null, '', 'soup'], ['Foufou banane', 'af', 50000, null, '', 'pot'], ['Spaghetti (pilon)', 'eu', 20000, null, '', 'cutlery'],
-  ['Café expresso', 'bo', 12000, null, '', 'coffee'], ['Coca-Cola 33 cl', 'bo', 13000, 10, '', 'cup'], ['Eau minérale 1,5 L', 'bo', 10000, 4, '', 'cup'],
+  ['Café expresso', 'bo', 12000, null, '', 'coffee'], ['Coca-Cola 33 cl', 'bo', 15000, 10, '', 'cup'], ['Eau minérale 1,5 L', 'bo', 10000, 4, '', 'cup'],
   ['Jus de baobab', 'bo', 15000, 12, 'Fait maison', 'cup'], ['Beignets', 'pd', 5000, 30, 'Sachet de 5', 'croissant'], ['Thé à la menthe', 'bo', 8000, null, '', 'coffee'],
 ].forEach(([name, cat, price, stock, desc, icon], i) => PRODUCTS.push({ id: 'q' + i, shop: 'np2', name, cat, price, stock, desc, icon }));
 ['np1', 'np2'].forEach((shop) => Object.entries(DRINKS).forEach(([cat, rows]) => rows.forEach(([name, price], i) =>
