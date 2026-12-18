@@ -371,17 +371,6 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
 #ach-form .chk input { width: 20px; height: 20px; accent-color: var(--destructive, #c8321f); }
 #ach-form button { grid-column: 1 / -1; }
 .achlist { list-style: none; margin: 0; padding: 0; }
-.drinkgrid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); align-items: start; }
-.drinks h2 { display: flex; align-items: center; gap: 10px; color: var(--t); }
-.drinks h2 .n { margin-left: auto; font: 600 13px var(--sans, inherit); color: var(--muted-ink); }
-.drinks .dico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: color-mix(in srgb, var(--t) 12%, white); }
-.drinks .dico svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.drinks ul { list-style: none; margin: 12px 0 0; padding: 0; }
-.drinks li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
-.drinks .dn { flex: 1; min-width: 0; font-weight: 600; }
-.drinks .dp { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--t); white-space: nowrap; }
-.drinks .dadd { width: 44px; min-height: 40px; padding: 0; }
-.drinks .dadd.in { background: var(--t); color: #fff; border-color: var(--t); }
 .achlist li { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
 .achlist li > div { flex: 1; min-width: 0; }
 .achlist small { display: block; color: var(--muted-ink); font-size: 13px; }
@@ -1106,7 +1095,7 @@ function picks() {
   if (!list.length) return '<p>Un nouveau dossier sera ouvert pour ce client.</p>';
   return '<p>Déjà client ? Touchez son dossier :</p>' + list.map((c) => `<button type="button" data-pick="${c.id}">${esc(c.name)}</button>`).join('');
 }
-function viewCaisse() {
+function viewCaisse(drinks = false) {
   // On encaisse toujours dans UNE boutique : l'administrateur la choisit.
   if (state.shop === 'all') {
     return `<div class="page"><div class="panel chooser"><span class="ring">${icon('store')}</span><h1>Dans quelle boutique encaissez-vous ?</h1>
@@ -1115,10 +1104,11 @@ function viewCaisse() {
   }
   const top3 = popular();
   const q = norm(state.search.trim());
-  const catalog = PRODUCTS.filter(inShop);
-  const list = catalog.filter((p) => (state.cat === 'all' || p.cat === state.cat) && (!q || norm(p.name).includes(q)));
-  const cats = [{ id: 'all', name: 'Tout le menu', tone: 0, icon: 'grid', n: catalog.length }, ...CATS.map((c) => ({ ...c, n: catalog.filter((p) => p.cat === c.id).length })).filter((c) => c.n)];
-  const title = state.cat === 'all' ? 'Tout le menu' : CATS.find((c) => c.id === state.cat).name;
+  const catalog = PRODUCTS.filter((p) => inShop(p) && (!drinks || DRINK_CATS.includes(p.cat)));
+  const cat = drinks && !DRINK_CATS.includes(state.cat) ? 'all' : state.cat, allName = drinks ? 'Toutes les boissons' : 'Tout le menu';
+  const list = catalog.filter((p) => (cat === 'all' || p.cat === cat) && (!q || norm(p.name).includes(q)));
+  const cats = [{ id: 'all', name: allName, tone: 0, icon: drinks ? 'wine' : 'grid', n: catalog.length }, ...CATS.map((c) => ({ ...c, n: catalog.filter((p) => p.cat === c.id).length })).filter((c) => c.n)];
+  const title = cat === 'all' ? allName : CATS.find((c) => c.id === cat).name, unit = drinks ? 'boisson' : 'plat';
   const cards = list.map((p) => {
     const tone = toneOf(p.cat), qty = inCart(p.id), left = p.stock === null ? null : p.stock - qty, out = p.stock === 0;
     return `<li><button type="button" class="prod${qty ? ' in' : ''}" data-add="${p.id}" ${out ? 'disabled' : ''} aria-label="Ajouter ${esc(p.name)}, ${money(p.price)}">
@@ -1139,19 +1129,19 @@ function viewCaisse() {
     <section class="menu" aria-label="Produits">
       <div class="menu-top">
       <div class="searchrow">
-        <div class="search">${icon('search')}<input id="search" type="search" placeholder="Rechercher un plat, une boisson…" aria-label="Rechercher un produit" value="${esc(state.search)}" autocomplete="off">
+        <div class="search">${icon('search')}<input id="search" type="search" placeholder="${drinks ? 'Rechercher une boisson…' : 'Rechercher un plat, une boisson…'}" aria-label="Rechercher un produit" value="${esc(state.search)}" autocomplete="off">
         ${state.search ? `<button type="button" class="clear" data-clear aria-label="Effacer la recherche">${icon('x')}</button>` : ''}</div>
         <button type="button" class="btn forest" data-go="ventes">${icon('receipt')} Ventes du jour</button></div>
-      <div class="cats" role="group" aria-label="Catégories">${cats.map((c) => `<button type="button" class="cat" data-cat="${c.id}" aria-pressed="${state.cat === c.id}"><span class="ring" style="${c.tone ? `color:var(--cat-${c.tone})` : ''}">${icon(c.icon)}</span><span class="name">${esc(c.name)}<span class="n">${c.n}</span></span></button>`).join('')}</div>
+      <div class="cats" role="group" aria-label="Catégories">${cats.map((c) => `<button type="button" class="cat" data-cat="${c.id}" aria-pressed="${cat === c.id}"><span class="ring" style="${c.tone ? `color:var(--cat-${c.tone})` : ''}">${icon(c.icon)}</span><span class="name">${esc(c.name)}<span class="n">${c.n}</span></span></button>`).join('')}</div>
       </div>
-      <div class="section"><h2>${esc(title)}</h2><p>${list.length} plat${list.length > 1 ? 's' : ''}</p></div>
-      ${list.length ? `<ul class="pgrid">${cards}</ul>` : '<div class="empty"><b>Aucun résultat</b>Modifiez la recherche ou choisissez « Tout le menu ».</div>'}
+      <div class="section"><h2>${esc(title)}</h2><p>${list.length} ${unit}${list.length > 1 ? 's' : ''}</p></div>
+      ${list.length ? `<ul class="pgrid">${cards}</ul>` : `<div class="empty"><b>Aucun résultat</b>Modifiez la recherche ou choisissez « ${allName} ».</div>`}
     </section>
     ${state.cartOpen ? '<div class="scrim" data-cart-toggle></div>' : ''}
     <aside class="ticket${state.cartOpen ? ' open' : ''}" aria-label="Panier">
       <div class="thead"><h2>Commande <small>${cartCount()} article${cartCount() > 1 ? 's' : ''}</small></h2>
         <span style="display:flex;gap:4px"><button type="button" class="btn ghost hide-sm" data-display aria-label="Écran client" title="Ouvrir l’écran d’affichage pour le client (2e écran)">${icon('monitor')} Écran client</button>${state.cart.length ? `<button type="button" class="btn ghost" data-empty>${icon('trash')} Vider</button>` : ''}${state.cartOpen ? `<button type="button" class="btn ghost" data-cart-toggle aria-label="Fermer la commande">${icon('x')}</button>` : ''}</span></div>
-      ${state.cart.length ? `<ul class="lines">${lines}</ul>` : '<div class="lines empty"><b>Commande vide</b>Touchez un plat pour l’ajouter.</div>'}
+      ${state.cart.length ? `<ul class="lines">${lines}</ul>` : `<div class="lines empty"><b>Commande vide</b>Touchez ${drinks ? 'une boisson' : 'un plat'} pour l’ajouter.</div>`}
       <div class="tfoot">
         <div class="total"><span>Total</span><b>${money(total)}</b></div>
         <fieldset style="border:0;margin:0;padding:0"><legend class="sr-only">Mode de paiement</legend><div class="pay">${PAYMENTS.map(([code, label]) => `<button type="button" data-pay="${code}" aria-pressed="${state.pay === code}">${icon(state.pay === code ? 'check' : PAY_ICON[code])}<span>${label}</span></button>`).join('')}</div></fieldset>
@@ -1304,28 +1294,10 @@ function viewStocks() {
         : '<tr><td colspan="6" style="text-align:center;color:var(--muted-ink)">Aucun mouvement.</td></tr>'}
     </tbody></table></div></div></div>`;
 }
-// Boissons : la carte du menu, par rubrique, comme l'affiche du restaurant.
-// Dans une boutique choisie, chaque boisson s'ajoute directement au panier de la caisse.
-function viewBoissons() {
-  const shop = state.shop === 'all' ? null : state.shop, q = norm(state.dq || '');
-  const sections = ['bb', 'bx', 'lj', 'lq'].map((cat) => {
-    const c = CATS.find((x) => x.id === cat);
-    const rows = DRINKS[cat].map(([name, price], i) => ({ name, price, id: shop ? `d-${shop}-${cat}${i}` : null })).filter((r) => !q || norm(r.name).includes(q));
-    if (!rows.length) return '';
-    return `<section class="panel pad drinks" style="--t:var(--cat-${c.tone})">
-      <h2><span class="dico">${icon(c.icon)}</span>${esc(c.name)}<span class="n">${rows.length}</span></h2>
-      <ul>${rows.map((r) => { const n = r.id ? inCart(r.id) : 0; return `<li><span class="dn">${esc(r.name)}</span><span class="dp">${money(r.price)}</span>${r.id ? `<button type="button" class="btn dadd${n ? ' in' : ''}" data-add="${r.id}" aria-label="Ajouter ${esc(r.name)} au panier">${n ? `×${n}` : icon('plus')}</button>` : ''}</li>`; }).join('')}</ul>
-    </section>`;
-  }).join('');
-  const total = Object.values(DRINKS).reduce((n, r) => n + r.length, 0), inCartN = shop ? state.cart.filter((l) => l.id.startsWith('d-')).reduce((n, l) => n + l.q, 0) : 0;
-  return `<div class="page">
-    <div class="phead"><div><h1>Boissons</h1><p>Menu du restaurant · ${total} boissons en 4 rubriques${shop ? ` · ${esc(shopName(shop))} : touchez + pour ajouter au panier.` : ' · choisissez une boutique pour encaisser.'}</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="dq" type="search" placeholder="Chercher une boisson…" value="${esc(state.dq || '')}" style="min-height:44px;border:1px solid var(--input);border-radius:12px;padding:0 12px;min-width:220px">
-      ${shop ? `<button type="button" class="btn green" data-view="caisse">${icon('bag')} Aller à la caisse${inCartN ? ` (${inCartN})` : ''}</button>` : SHOPS.map((x) => `<button type="button" class="btn" data-shop="${x.id}">${esc(x.name)}</button>`).join('')}</div></div>
-    ${sections ? `<div class="drinkgrid">${sections}</div>` : '<p class="empty2">Aucune boisson ne correspond à la recherche.</p>'}
-    <p style="color:var(--muted-ink);font-size:13px">Ouvert tous les jours de 12h00 à 4h00 · Mobile Money accepté.</p>
-  </div>`;
-}
+// Boissons : une caisse comme les autres, limitée aux boissons (menu du restaurant).
+// Même panier, mêmes paiements et même reçu que la Caisse.
+const DRINK_CATS = ['bb', 'bx', 'lj', 'lq', 'bo'];
+function viewBoissons() { return viewCaisse(true); }
 // Piscine (Nabele Plus 2) : vente à part du restaurant, un ticket par personne,
 // date en très gros caractères.
 const POOL = { journee: { label: 'Journée', price: 50000, hours: 'de 12h à 18h' }, nuitee: { label: 'Nuitée', price: 70000, hours: 'de 20h à minuit' } };
@@ -1650,7 +1622,7 @@ function renderBottom() {
   const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits'], ['piscine', 'waves', 'Piscine']] : [['ventes', 'receipt', 'Ventes'], ['achats', 'list', 'Achats']];
   const right = admin ? [['bord', 'board', 'Tableau'], ['achats', 'list', 'Achats']] : canPool() ? [['credits', 'note', 'Crédits'], ['piscine', 'waves', 'Piscine']] : [['credits', 'note', 'Crédits'], ['boissons', 'wine', 'Boissons']];
   const btn = ([v, ic, label]) => `<button type="button" data-view="${v}" ${state.view === v ? 'aria-current="page"' : ''}>${icon(ic)}${label}</button>`;
-  const center = state.view === 'caisse'
+  const center = state.view === 'caisse' || state.view === 'boissons'
     ? `<button type="button" class="round" data-cart-toggle aria-label="Panier (${cartCount()})">${icon('bag')}Panier${cartCount() ? `<span class="count">${cartCount()}</span>` : ''}</button>`
     : `<button type="button" class="round" data-view="caisse" aria-label="Ouvrir la caisse">${icon('bag')}Caisse</button>`;
   document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('')
@@ -1682,7 +1654,7 @@ function render() {
   if (!isAdminRole() && ADMIN_VIEWS.includes(state.view) && !(state.view === 'piscine' && canPool())) { state.view = 'caisse'; state.flash = 'Cette page est réservée à l’administrateur.'; }
   renderShopbar();
   document.querySelectorAll('.tabs [data-admin]').forEach((b) => { b.hidden = !isAdminRole() && !(b.dataset.view === 'piscine' && canPool()); });
-  const active = document.activeElement && ['search', 'q', 'dq'].includes(document.activeElement.id) ? document.activeElement.id : null;
+  const active = document.activeElement && ['search', 'q'].includes(document.activeElement.id) ? document.activeElement.id : null;
   const pos = active ? document.activeElement.selectionStart : null;
   document.querySelectorAll('.tabs [data-view]').forEach((b) => b.toggleAttribute('aria-current', false));
   document.querySelector(`.tabs [data-view="${state.view === 'dossier' ? 'credits' : state.view === 'impression' ? 'bord' : state.view}"]`)?.setAttribute('aria-current', 'page');
@@ -1776,7 +1748,6 @@ document.addEventListener('input', (e) => {
   }
   if (e.target.id === 'search') { state.search = e.target.value; render(); }
   else if (e.target.id === 'q') { state.q = e.target.value; render(); }
-  else if (e.target.id === 'dq') { state.dq = e.target.value; render(); }
   else if (e.target.id === 'cust' || e.target.id === 'phone') {
     state[e.target.id === 'cust' ? 'customer' : 'phone'] = e.target.value;
     const go = document.querySelector('[data-checkout]');
