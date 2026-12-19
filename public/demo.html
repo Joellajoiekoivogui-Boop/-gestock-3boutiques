@@ -1323,34 +1323,42 @@ function viewPiscine() {
     </div></div></div>`;
 }
 async function piscineCanvas(t, S = printSettings) {
+  // Ticket COMPACT (≈ 4 cm) : logo + titre sur une ligne, formule et horaires,
+  // date bien lisible, puis QR à gauche et détails à droite.
   const W = S.paper === 80 ? 576 : 384, M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8), k = TEXT_SCALE[S.textSize] || 1;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = 2000;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = 1200;
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, cv.height); g.fillStyle = '#000'; g.textBaseline = 'top';
-  let y = 4;
   const font = (px, bold) => { g.font = `${bold || S.bold ? 'bold ' : ''}${Math.round(px * k)}px Arial, Helvetica, sans-serif`; };
-  const center = (s, px, bold) => { font(px, bold); g.textAlign = 'center'; g.fillText(s, W / 2, y, W - 2 * M); y += Math.round(px * k * 1.25); };
-  const pair = (a, b) => { font(20); g.textAlign = 'left'; g.fillText(a, M, y); g.textAlign = 'right'; g.fillText(b, W - M, y); y += Math.round(20 * k * 1.25); };
-  const hr = () => { y += 4; for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2); y += 10; };
-  const now = new Date();
-  const dd = (d) => d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const fit = (s, maxPx, maxW) => { let px = Math.round(maxPx * k); for (; px > 12; px -= 1) { g.font = `bold ${px}px Arial, Helvetica, sans-serif`; if (g.measureText(s).width <= maxW) break; } return px; };
+  const now = new Date(), dd = now.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  let y = 2;
+  // 1. Logo (petit) + titre
   await logoReady();
-  if (LOGO_IMG.naturalWidth) { const lw = LOGO_IMG.naturalWidth, lh = LOGO_IMG.naturalHeight; g.imageSmoothingEnabled = false; g.drawImage(LOGO_IMG, Math.round((W - lw) / 2), y, lw, lh); g.imageSmoothingEnabled = true; y += lh + 6; }
-  center('Nabele Plus 2', 24, true); center('TICKET PISCINE', 30, true); hr();
-  font(40, true); const bh = Math.round(40 * k * 1.35); g.fillRect(M, y, W - 2 * M, bh); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(POOL[t.pool].label.toUpperCase(), W / 2, y + Math.round(bh * 0.15)); g.fillStyle = '#000'; y += bh + 10;
-  center(now.toLocaleDateString('fr-FR', { weekday: 'long' }).toUpperCase(), 28, true);
-  let px = S.paper === 80 ? 110 : 76; g.textAlign = 'center';
-  for (; px > 24; px -= 2) { g.font = `bold ${px}px Arial, Helvetica, sans-serif`; if (g.measureText(dd(now)).width <= W - 2 * M) break; }
-  g.fillText(dd(now), W / 2, y); y += Math.round(px * 1.15);
-  center(`Valable ${POOL[t.pool].hours}`, 26, true);
-  hr(); pair('Prix', money(t.price)); pair('Ticket', `${t.no}  (${t.i}/${t.n})`); pair('Heure', t.time); pair('Paiement', t.pay === 'om' ? 'Orange Money' : 'Espèces'); pair('Caissier', t.by); hr();
-  // QR : ouvre la page de vérification (ici, sa version d'exemple, car la démo n'enregistre rien).
+  const lh = 64; let tx = M;
+  if (LOGO_IMG.naturalWidth) { const lw = Math.round(LOGO_IMG.naturalWidth * lh / LOGO_IMG.naturalHeight); g.imageSmoothingEnabled = false; g.drawImage(LOGO_IMG, M, y, lw, lh); g.imageSmoothingEnabled = true; tx = M + lw + 8; }
+  g.textAlign = 'left'; const tw = W - M - tx;
+  g.font = `bold ${fit('TICKET PISCINE', 26, tw)}px Arial, Helvetica, sans-serif`; g.fillText('TICKET PISCINE', tx, y + 8);
+  font(18); g.fillText('Nabele Plus 2', tx, y + 40, tw);
+  y += lh + 6;
+  // 2. Formule + horaires, blanc sur noir
+  const band = `${POOL[t.pool].label.toUpperCase()} · ${POOL[t.pool].hours.replace('de ', '')}`;
+  const bpx = fit(band, 26, W - 2 * M - 12), bh = Math.round(bpx * 1.4);
+  g.fillRect(M, y, W - 2 * M, bh); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(band, W / 2, y + Math.round(bh * 0.17)); g.fillStyle = '#000'; y += bh + 4;
+  // 3. Date (jour + date), aussi grande que la largeur le permet
+  const day = `${now.toLocaleDateString('fr-FR', { weekday: 'long' }).toUpperCase()} ${dd}`;
+  const dpx = fit(day, S.paper === 80 ? 56 : 40, W - 2 * M); g.textAlign = 'center'; g.fillText(day, W / 2, y); y += Math.round(dpx * 1.12) + 4;
+  // 4. QR à gauche, détails à droite
   const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const q = makeQr(`${location.origin}/p/exemple?f=${t.pool === 'nuitee' ? 'nuitee' : 'journee'}&d=${iso}&n=${t.n}&no=${encodeURIComponent(t.no)}`), n = q.getModuleCount();
-  const cell = Math.max(3, Math.min(Math.max(4, Math.min(8, Math.floor(300 / (n + 4)))), Math.floor((W - 2 * M) / (n + 4)))), size = n * cell, x0 = Math.round((W - size) / 2);
-  y += cell; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x0 + c * cell, y + r * cell, cell, cell); y += size + cell;
-  center('Scannez pour vérifier ce ticket', 18); hr();
-  center('À présenter à l’entrée de la piscine', 18); y += 24;
-  const out = document.createElement('canvas'); out.width = W; out.height = y; out.getContext('2d').drawImage(cv, 0, 0); return out;
+  const cell = S.paper === 80 ? 5 : 4, size = n * cell;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(M + c * cell, y + r * cell, cell, cell);
+  const x2 = M + size + 10, w2 = W - M - x2; let y2 = y + 2; g.textAlign = 'left';
+  g.font = `bold ${fit(money(t.price), 24, w2)}px Arial, Helvetica, sans-serif`; g.fillText(money(t.price), x2, y2); y2 += 30;
+  for (const line of [`${t.no} (${t.i}/${t.n})`, `${t.time} · ${t.pay === 'om' ? 'Orange Money' : 'Espèces'}`, t.by]) { font(16); g.fillText(line, x2, y2, w2); y2 += 21; }
+  y = Math.max(y + size, y2) + 6;
+  font(14); g.textAlign = 'center'; g.fillText('À présenter à l’entrée · scannez pour vérifier', W / 2, y, W - 2 * M); y += 20;
+  y += Math.round(Math.max(0, Math.min(40, S.feed || 0)) * 8);
+  const out = document.createElement('canvas'); out.width = W; out.height = y; const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, W, y); o.drawImage(cv, 0, 0); return out;
 }
 async function printPool(sale) {
   // Un ticket par personne. Navigateur : tous les tickets dans une seule fenêtre d'impression.

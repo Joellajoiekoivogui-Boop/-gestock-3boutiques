@@ -1,5 +1,5 @@
-// Ticket de piscine (un par personne) : formule et DATE en très gros caractères,
-// pour un contrôle d'un coup d'œil à l'entrée de la piscine.
+// Ticket de piscine (un par personne), format compact : formule, horaires et
+// DATE en gros caractères pour un contrôle d'un coup d'œil à l'entrée.
 import { formatMoney, plainText } from '@/lib/format';
 import { POOL_HOURS } from '@/lib/pool';
 import type { PrintSettings } from './settings';
@@ -48,97 +48,96 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
   const k = TEXT_SCALE[S.textSize] ?? 1;
   const cv = document.createElement('canvas');
   cv.width = W;
-  cv.height = 3000;
+  cv.height = 1200;
   const g = cv.getContext('2d')!;
   g.fillStyle = '#fff';
   g.fillRect(0, 0, W, cv.height);
   g.fillStyle = '#000';
   g.textBaseline = 'top';
-  let y = 4;
+  let y = 2;
   const font = (px: number, bold?: boolean) => {
     g.font = `${bold || S.bold ? 'bold ' : ''}${Math.round(px * k)}px Arial, Helvetica, sans-serif`;
   };
-  const step = (px: number) => Math.round(px * k * 1.25);
-  const center = (text: string, px: number, bold?: boolean) => {
-    font(px, bold);
-    g.textAlign = 'center';
-    g.fillText(plainText(text), W / 2, y, W - 2 * M);
-    y += step(px);
-  };
-  // Texte le plus gros possible qui tient dans la largeur (la date).
-  const big = (text: string, maxPx: number) => {
-    let px = maxPx;
-    g.textAlign = 'center';
-    for (; px > 24; px -= 2) {
+  // Plus grande taille (gras) qui tient dans la largeur donnée.
+  const fit = (text: string, maxPx: number, maxW: number) => {
+    let px = Math.round(maxPx * k);
+    for (; px > 12; px -= 1) {
       g.font = `bold ${px}px Arial, Helvetica, sans-serif`;
-      if (g.measureText(text).width <= W - 2 * M) break;
+      if (g.measureText(text).width <= maxW) break;
     }
-    g.fillText(text, W / 2, y);
-    y += Math.round(px * 1.15);
-  };
-  const pair = (a: string, b: string) => {
-    font(20);
-    g.textAlign = 'left';
-    g.fillText(plainText(a), M, y);
-    g.textAlign = 'right';
-    g.fillText(plainText(b), W - M, y);
-    y += step(20);
-  };
-  const hr = () => {
-    y += 4;
-    for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2);
-    y += 10;
+    return px;
   };
 
-  // Logo toujours imprimé sur le ticket de piscine (même si désactivé pour les reçus).
+  // Ticket COMPACT (≈ 4 cm) : logo + titre sur une ligne, formule et horaires,
+  // date bien lisible, puis QR à gauche et détails à droite.
+  // 1. Logo (petit, toujours imprimé) + titre
+  const LH = 64;
+  let tx = M;
   {
     const img = await logoReady();
     if (img) {
+      const lw = Math.round((img.naturalWidth * LH) / img.naturalHeight);
       g.imageSmoothingEnabled = false;
-      const lw = Math.min(img.naturalWidth, W);
-      const lh = Math.round((img.naturalHeight * lw) / img.naturalWidth);
-      g.drawImage(img, Math.round((W - lw) / 2), y, lw, lh);
+      g.drawImage(img, M, y, lw, LH);
       g.imageSmoothingEnabled = true;
-      y += lh + 6;
+      tx = M + lw + 8;
     }
   }
-  center(t.shopName, 24, true);
-  center('TICKET PISCINE', 30, true);
-  hr();
-  // Formule en blanc sur noir.
-  font(40, true);
-  const bandH = Math.round(40 * k * 1.35);
-  g.fillRect(M, y, W - 2 * M, bandH);
+  const tw = W - M - tx;
+  g.textAlign = 'left';
+  fit('TICKET PISCINE', 26, tw);
+  g.fillText('TICKET PISCINE', tx, y + 8);
+  font(18);
+  g.fillText(plainText(t.shopName), tx, y + 40, tw);
+  y += LH + 6;
+
+  // 2. Formule + horaires, blanc sur noir
+  const band = plainText(`${t.label.toUpperCase()} · ${POOL_HOURS[t.kind].replace(/^de /, '')}`);
+  const bpx = fit(band, 26, W - 2 * M - 12);
+  const bh = Math.round(bpx * 1.4);
+  g.fillRect(M, y, W - 2 * M, bh);
   g.fillStyle = '#fff';
   g.textAlign = 'center';
-  g.fillText(plainText(t.label.toUpperCase()), W / 2, y + Math.round(bandH * 0.15), W - 2 * M - 8);
+  g.fillText(band, W / 2, y + Math.round(bh * 0.17));
   g.fillStyle = '#000';
-  y += bandH + 10;
+  y += bh + 4;
+
+  // 3. Jour + date, aussi grands que la largeur le permet
   const d = poolDateParts(t.day);
-  center(d.weekday.toUpperCase(), 28, true);
-  big(d.short, S.paper === 80 ? 110 : 76);
-  center(`Valable ${POOL_HOURS[t.kind]}`, 26, true);
-  hr();
-  pair('Prix', formatMoney(t.unitPrice, t.currency));
-  pair('Ticket', `${t.number}  (${t.index}/${t.count})`);
-  pair('Heure', t.time);
-  pair('Paiement', t.payment);
-  pair('Caissier', t.cashier);
-  hr();
+  const day = `${d.weekday.toUpperCase()} ${d.short}`;
+  const dpx = fit(day, S.paper === 80 ? 56 : 40, W - 2 * M);
+  g.textAlign = 'center';
+  g.fillText(day, W / 2, y);
+  y += Math.round(dpx * 1.12) + 4;
+
+  // 4. QR à gauche (carrés assez gros pour la thermique), détails à droite
+  let x2 = M;
+  let size = 0;
   if (t.verifyUrl) {
-    // QR toujours imprimé : gros carrés, lisibles malgré la bavure de l'impression thermique.
     const q = makeQr(t.verifyUrl);
     const n = q.getModuleCount();
-    const cell = Math.max(3, Math.min(Math.max(4, Math.min(8, Math.floor(300 / (n + 4)))), Math.floor((W - 2 * M) / (n + 4))));
-    const size = n * cell;
-    const x0 = Math.round((W - size) / 2);
-    y += cell;
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x0 + c * cell, y + r * cell, cell, cell);
-    y += size + cell;
-    center('Scannez pour vérifier ce ticket', 18);
-    hr();
+    const cell = S.paper === 80 ? 5 : 4;
+    size = n * cell;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(M + c * cell, y + r * cell, cell, cell);
+    x2 = M + size + 10;
   }
-  center('À présenter à l’entrée de la piscine', 18);
+  const w2 = W - M - x2;
+  let y2 = y + 2;
+  g.textAlign = 'left';
+  const price = plainText(formatMoney(t.unitPrice, t.currency));
+  fit(price, 24, w2);
+  g.fillText(price, x2, y2);
+  y2 += 30;
+  for (const line of [`${t.number} (${t.index}/${t.count})`, `${t.time} · ${t.payment}`, t.cashier]) {
+    font(16);
+    g.fillText(plainText(line), x2, y2, w2);
+    y2 += 21;
+  }
+  y = Math.max(y + size, y2) + 6;
+  font(14);
+  g.textAlign = 'center';
+  g.fillText(plainText(t.verifyUrl ? 'À présenter à l’entrée · scannez pour vérifier' : 'À présenter à l’entrée de la piscine'), W / 2, y, W - 2 * M);
+  y += 20;
   y += Math.round(Math.max(0, Math.min(40, S.feed)) * 8);
 
   const out = document.createElement('canvas');
