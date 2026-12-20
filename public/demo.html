@@ -1404,7 +1404,7 @@ function viewPiscine() {
     </div></div></div>`;
 }
 async function piscineCanvas(t, S = printSettings) {
-  // Ticket MINI (≈ 1,7 cm imprimés) : QR à gauche, tout le reste à droite (plus de logo ni de pied de page).
+  // Ticket MINI (≈ 2 cm imprimés) : QR + petit logo à gauche, le reste à droite. Avance du papier : 3 mm.
   const W = S.paper === 80 ? 576 : 384, M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8), k = TEXT_SCALE[S.textSize] || 1;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = 1200;
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, cv.height); g.fillStyle = '#000'; g.textBaseline = 'top';
@@ -1416,6 +1416,9 @@ async function piscineCanvas(t, S = printSettings) {
   const q = makeQr(`${location.origin}/p/exemple?f=${t.pool === 'nuitee' ? 'nuitee' : 'journee'}&d=${iso}&n=${t.n}&no=${encodeURIComponent(t.no)}`), n = q.getModuleCount();
   const cell = S.paper === 80 ? 5 : 4, size = n * cell;
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(M + c * cell, y + r * cell, cell, cell);
+  // Petit logo (moitié de l'ancien : 32 points de haut) sous le QR
+  await logoReady(); let leftH = size;
+  if (LOGO_IMG.naturalWidth) { const lh = 32, lw = Math.round(LOGO_IMG.naturalWidth * lh / LOGO_IMG.naturalHeight), ly = y + size + 8; g.imageSmoothingQuality = 'high'; g.drawImage(LOGO_IMG, M + Math.round((size - lw) / 2), ly, lw, lh); leftH = ly - y + lh; }
   const x2 = M + size + 8, w2 = W - M - x2, cx = x2 + w2 / 2; let y2 = y; g.textAlign = 'center';
   // Formule + horaires, blanc sur noir
   const band = `${POOL[t.pool].label.toUpperCase()} ${POOL[t.pool].hours.replace('de ', '')}`;
@@ -1427,8 +1430,8 @@ async function piscineCanvas(t, S = printSettings) {
   line(`${money(t.price)} · ${t.pay === 'om' ? 'Orange Money' : 'Espèces'}`, 15);
   font(14); g.fillText(`${t.no} ${t.i}/${t.n} · ${t.time}`, cx, y2, w2); y2 += Math.round(17 * k);
   g.fillText(t.by, cx, y2, w2); y2 += Math.round(17 * k);
-  y = Math.max(y + size, y2) + 2;
-  y += Math.round(Math.max(0, Math.min(40, S.feed || 0)) * 8);
+  y = Math.max(y + leftH, y2) + 2;
+  y += 3 * 8;   // avance du papier : 3 mm
   const out = document.createElement('canvas'); out.width = W; out.height = y; const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, W, y); o.drawImage(cv, 0, 0); return out;
 }
 async function printPool(sale) {

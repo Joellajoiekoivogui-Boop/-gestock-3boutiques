@@ -3,7 +3,10 @@
 import { formatMoney, plainText } from '@/lib/format';
 import { POOL_HOURS } from '@/lib/pool';
 import type { PrintSettings } from './settings';
-import { makeQr } from './ticket';
+import { logoReady, makeQr } from './ticket';
+
+/** Avance du papier après chaque ticket de piscine (mm). */
+export const POOL_FEED_MM = 3;
 
 export type PoolTicket = {
   shopName: string;
@@ -68,9 +71,8 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
     return px;
   };
 
-  // Ticket MINI (≈ 1,7 cm imprimés) : QR à gauche, tout le reste à droite.
-  // Plus de logo ni de pied de page : formule + horaires, jour, DATE en gros,
-  // prix, numéro et caissier.
+  // Ticket MINI (≈ 2 cm imprimés) : QR + petit logo à gauche, à droite
+  // formule + horaires, jour, DATE en gros, prix, numéro et caissier.
   let size = 0;
   if (t.verifyUrl) {
     const q = makeQr(t.verifyUrl);
@@ -79,7 +81,20 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
     size = n * cell;
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(M + c * cell, y + r * cell, cell, cell);
   }
-  const x2 = size ? M + size + 8 : M;
+  // Petit logo (moitié de l'ancien : 32 points de haut) sous le QR.
+  const logo = await logoReady();
+  const LH = 32;
+  const lw = logo ? Math.round((logo.naturalWidth * LH) / logo.naturalHeight) : 0;
+  const leftW = Math.max(size, lw);
+  let leftH = size;
+  if (logo) {
+    const ly = size ? y + size + 8 : y;
+    // Réduction lissée : plus nette qu'en « pixels » à cette petite taille.
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(logo, M + Math.round((leftW - lw) / 2), ly, lw, LH);
+    leftH = ly - y + LH;
+  }
+  const x2 = leftW ? M + leftW + 8 : M;
   const w2 = W - M - x2;
   const cx = x2 + w2 / 2;
   let y2 = y;
@@ -107,12 +122,13 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
   y2 += Math.round(17 * k);
   g.fillText(plainText(t.cashier), cx, y2, w2);
   y2 += Math.round(17 * k);
-  y = Math.max(y + size, y2) + 2;
-  y += Math.round(Math.max(0, Math.min(40, S.feed)) * 8);
+  y = Math.max(y + leftH, y2) + 2;
+  // Avance du papier courte pour la piscine : 3 mm.
+  y += POOL_FEED_MM * 8;
 
   const out = document.createElement('canvas');
   out.width = W;
-  out.height = Math.min(cv.height, Math.ceil(y / 24) * 24);
+  out.height = Math.min(cv.height, Math.ceil(y)); // hauteur exacte : pas de papier en plus
   const o = out.getContext('2d')!;
   o.fillStyle = '#fff';
   o.fillRect(0, 0, W, out.height);
