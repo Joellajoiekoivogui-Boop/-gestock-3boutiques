@@ -1,0 +1,105 @@
+// Scénario navigateur : à la caisse, taper directement la quantité (ex. : Coca × 20).
+// Lancement : E2E_SCENARIO=tests/e2e/qty-scenario.mjs npm run test:e2e
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import pg from 'pg';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:3100';
+const SHOTS = process.env.E2E_SCREENSHOTS ?? 'e2e-screenshots';
+mkdirSync(SHOTS, { recursive: true });
+
+const db = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+await db.connect();
+// Stock suivi et limité à 30 pour vérifier la limite.
+const [coca] = (
+  await db.query(
+    `update public.products set track_stock = true, stock_quantity = 30
+     where name = 'Coca Fanta' and shop_id = '00000000-0000-4000-8000-000000000002' returning id, name, price::int as price`,
+  )
+).rows;
+assert.ok(coca, 'produit Coca Fanta introuvable');
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+let failed = 0;
+const step = async (name, fn) => {
+  try {
+    await fn();
+    console.log(`✔ ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`✘ ${name}\n   ${e.message.split('\n').slice(0, 4).join('\n   ')}`);
+    await page.screenshot({ path: join(SHOTS, `echec-${failed}.png`) }).catch(() => {});
+  }
+};
+const money = (n) => `${new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, '\u00a0')}\u00a0GNF`;
+
+await step('connexion administrateur, caisse Nabele Plus 2', async () => {
+  await page.goto(`${BASE}/login`);
+  await page.getByLabel('Adresse e-mail').fill('admin@massagui.test');
+  await page.getByLabel('Mot de passe', { exact: true }).fill(process.env.ADMIN_PASSWORD ?? 'Admin12345678');
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith('/login'));
+  await page.goto(`${BASE}/pos`);
+  await page.getByRole('main').getByRole('button', { name: 'Nabele Plus 2' }).click();
+  await page.getByRole('button', { name: new RegExp(`Ajouter ${coca.name}`) }).first().waitFor({ timeout: 15000 });
+});
+
+const field = () => page.getByLabel(`Quantité de ${coca.name} (tapez le nombre)`);
+await step('taper 20 : le panier passe à 20 Coca', async () => {
+  await page.getByRole('button', { name: new RegExp(`Ajouter ${coca.name}`) }).first().click();
+  await field().click();
+  await page.keyboard.type('20');
+  assert.equal(await field().inputValue(), '20');
+  await page.getByRole('complementary', { name: 'Panier' }).getByText(money(coca.price * 20)).first().waitFor();
+  await page.screenshot({ path: join(SHOTS, 'qty-20.png') });
+  await page.keyboard.press('Enter');
+});
+
+await step('effacer le champ ne retire pas l’article', async () => {
+  await field().click(); // le champ sélectionne tout à la prise de focus
+  await page.keyboard.press('Backspace');
+  assert.equal(await field().inputValue(), '');
+  await page.keyboard.type('5');
+  assert.equal(await field().inputValue(), '5');
+  await page.keyboard.press('Enter');
+});
+
+await step('taper 50 avec 30 en stock : limité à 30', async () => {
+  await field().click();
+  await page.keyboard.type('50');
+  assert.equal(await field().inputValue(), '30');
+  await page.keyboard.press('Enter');
+});
+
+await step('taper 0 puis Entrée : l’article est retiré', async () => {
+  await field().click();
+  await page.keyboard.type('0');
+  await page.keyboard.press('Enter');
+  await field().waitFor({ state: 'detached' });
+});
+
+await step('vente avec 12 tapé au clavier', async () => {
+  await page.getByRole('button', { name: new RegExp(`Ajouter ${coca.name}`) }).first().click();
+  await field().click();
+  await page.keyboard.type('12');
+  const cart = page.getByRole('complementary', { name: 'Panier' });
+  await cart.getByRole('button', { name: /Encaisser/ }).click();
+  await page.getByRole('dialog', { name: 'Vente enregistrée' }).waitFor();
+  const [r] = (
+    await db.query(`select si.quantity from public.sale_items si join public.sales s on s.id = si.sale_id where si.product_id = $1 order by s.created_at desc limit 1`, [coca.id])
+  ).rows;
+  assert.equal(Number(r.quantity), 12);
+});
+
+assert.deepEqual(errors, []);
+await browser.close();
+await db.end();
+process.exit(failed ? 1 : 0);

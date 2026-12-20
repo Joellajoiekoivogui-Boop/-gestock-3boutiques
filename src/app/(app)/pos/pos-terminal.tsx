@@ -1130,14 +1130,10 @@ function TicketPanel({
                       >
                         {line.quantity > 1 ? <Minus /> : <Trash2 />}
                       </Button>
-                      <Input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
+                      <QuantityInput
                         value={line.quantity}
-                        onChange={(e) => onQuantity(line.productId, Number(e.target.value || 0))}
-                        aria-label={`Quantité de ${line.name}`}
-                        className="h-11 w-12 rounded-full px-1 text-center text-lg font-bold tabular-nums"
+                        name={line.name}
+                        onCommit={(q) => (q > 0 ? onQuantity(line.productId, q) : onRemove(line.productId))}
                       />
                       <Button
                         variant="outline"
@@ -1370,5 +1366,41 @@ function TicketPanel({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Quantité tapée au clavier (ex. : Coca × 20 → on tape 20). Vider le champ ne retire pas l’article ;
+ * 0 le retire à la fin de la saisie. La limite de stock est appliquée par le panier. */
+function QuantityInput({ value, name, onCommit }: { value: number; name: string; onCommit: (quantity: number) => void }) {
+  // Brouillon seulement pour un champ vide ou à 0 ; sinon on affiche la quantité du panier (limitée au stock).
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? String(value);
+  return (
+    <Input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      maxLength={4}
+      autoComplete="off"
+      value={shown}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        const digits = e.target.value.replace(/\D/g, '');
+        const n = Number(digits);
+        if (digits && n >= 1) {
+          setDraft(null);
+          onCommit(n);
+        } else setDraft(digits);
+      }}
+      onBlur={() => {
+        if (draft !== null && draft !== '') onCommit(0); // « 0 » tapé : on retire l’article
+        setDraft(null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+      }}
+      aria-label={`Quantité de ${name} (tapez le nombre)`}
+      className="h-11 w-14 rounded-full px-1 text-center text-lg font-bold tabular-nums"
+    />
   );
 }
