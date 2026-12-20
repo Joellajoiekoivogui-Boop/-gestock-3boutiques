@@ -528,7 +528,7 @@ const PRODUCTS = [
 const SHOPS = [{ id: 'np1', name: 'Nabele Plus 1' }, { id: 'np2', name: 'Nabele Plus 2' }];
 const shopName = (id) => (SHOPS.find((x) => x.id === id) || { name: '' }).name;
 // Rôle de démonstration : l'administrateur voit tout ; le caissier est rattaché à Nabele Plus 1.
-const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashier: { name: 'Awa Camara', label: 'Caissier · Nabele Plus 1' }, cashier2: { name: 'Ibrahima Barry', label: 'Caissier · Nabele Plus 2 (piscine)' } };
+const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashier: { name: 'Awa Camara', label: 'Caissier · Nabele Plus 1' }, cashier2: { name: 'Joël Koivogui', label: 'Caissier · Nabele Plus 2 (piscine)' } };
 // Boutique de chaque caissière ; celle de Nabele Plus 2 vend aussi les tickets de piscine.
 const CASHIER_SHOP = { cashier: 'np1', cashier2: 'np2' };
 const canPool = () => state.role === 'admin' || state.role === 'cashier2';
@@ -1456,7 +1456,7 @@ function viewProduits() {
 state.staff = [
   { id: 'u1', key: 'admin', name: 'Mariama Sylla', email: 'gerant@exemple.com', role: 'admin', shop: null, active: true },
   { id: 'u2', key: 'cashier', name: 'Awa Camara', email: 'caisse1@exemple.com', role: 'cashier', shop: 'np1', active: true },
-  { id: 'u3', key: 'cashier2', name: 'Ibrahima Barry', email: 'caisse2@exemple.com', role: 'cashier', shop: 'np2', active: true },
+  { id: 'u3', key: 'cashier2', name: 'Joël Koivogui', email: 'caisse2@exemple.com', role: 'cashier', shop: 'np2', active: true },
 ];
 function staffCard(u) {
   const ini = u.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -1872,22 +1872,22 @@ function seedTime(i, n) {
   });
 // Piscine : deux ventes d'exemple.
 state.pool = { kind: 'journee', q: 1, pay: 'cash', sales: [
-  { no: 'PS-7C1E04B2', kind: 'nuitee', q: 2, price: 70000, pay: 'om', by: 'Ibrahima Barry', time: '10:20' },
-  { no: 'PS-19A3F6D0', kind: 'journee', q: 3, price: 50000, pay: 'cash', by: 'Ibrahima Barry', time: '09:05' },
+  { no: 'PS-7C1E04B2', kind: 'nuitee', q: 2, price: 70000, pay: 'om', by: 'Joël Koivogui', time: '10:20' },
+  { no: 'PS-19A3F6D0', kind: 'journee', q: 3, price: 50000, pay: 'cash', by: 'Joël Koivogui', time: '09:05' },
 ] };
 // Achats à effectuer d'exemple.
 state.purchases = [
   { id: 'a1', shop: 'np1', label: 'Gaz butane', qty: '2 bouteilles', urgent: true, status: 'pending', by: 'Awa Camara', time: '08:05' },
   { id: 'a2', shop: 'np1', label: 'Huile', qty: '5 L', urgent: false, status: 'pending', by: 'Awa Camara', time: '09:40' },
   { id: 'a3', shop: 'np1', label: 'Oignons', qty: '1 sac', urgent: false, status: 'pending', by: 'Awa Camara', time: '11:15' },
-  { id: 'a4', shop: 'np2', label: 'Charbon', qty: '3 sacs', urgent: true, status: 'pending', by: 'Ibrahima Barry', time: '08:30' },
-  { id: 'a5', shop: 'np2', label: 'Pain', qty: '20', urgent: false, status: 'bought', by: 'Ibrahima Barry', time: '07:10', doneBy: 'Ibrahima Barry', doneTime: '07:45' },
+  { id: 'a4', shop: 'np2', label: 'Charbon', qty: '3 sacs', urgent: true, status: 'pending', by: 'Joël Koivogui', time: '08:30' },
+  { id: 'a5', shop: 'np2', label: 'Pain', qty: '20', urgent: false, status: 'bought', by: 'Joël Koivogui', time: '07:10', doneBy: 'Joël Koivogui', doneTime: '07:45' },
 ];
 // Dépenses d'exemple : condiments achetés avec l'argent de la caisse.
 state.expenses = [
   { id: 'e1', shop: 'np1', label: 'Piment, oignons et ail', amount: 15000, by: 'Awa Camara', time: '08:10' },
   { id: 'e2', shop: 'np1', label: 'Cubes et sel', amount: 6000, by: 'Awa Camara', time: '10:35' },
-  { id: 'e3', shop: 'np2', label: 'Huile (5 L)', amount: 45000, by: 'Ibrahima Barry', time: '09:20' },
+  { id: 'e3', shop: 'np2', label: 'Huile (5 L)', amount: 45000, by: 'Joël Koivogui', time: '09:20' },
 ];
 // Crédits d'avant aujourd'hui (exemples), dont un réglé ce matin.
 [['Mamadou Bah', '+224 621 00 00 01', [['p0', 1]], 'Hier', false], ['Fatoumata Diallo', '+224 622 00 00 02', [['p8', 1], ['p10', 2]], 'Hier', true],
@@ -1899,7 +1899,7 @@ state.expenses = [
   if (paid) Object.assign(sale, { paid: true, paidWith: 'om', paidWhen: 'aujourd’hui à 09:15' });
 });
 // Vendeurs des ventes d'exemple, et approvisionnements du matin.
-state.sales.forEach((x) => { x.by = x.shop === 'np2' ? 'Ibrahima Barry' : 'Awa Camara'; });
+state.sales.forEach((x) => { x.by = x.shop === 'np2' ? 'Joël Koivogui' : 'Awa Camara'; });
 [['p14', 24, '07:30'], ['p15', 48, '07:30'], ['p16', 30, '07:45'], ['q14', 24, '07:40'], ['q17', 40, '07:40']].forEach(([id, qty, time]) => {
   const p = prod(id);
   state.movements.push({ id: 'm-' + id, shop: p.shop, product: p.name, type: 'Approvisionnement', qty, after: p.stock + qty, reason: 'Livraison du fournisseur', by: USERS.admin.name, time });
@@ -2076,6 +2076,8 @@ if (VIEWS.includes(start)) state.view = start;
 if (start.startsWith('v=')) location.replace('recu.html?v=' + start.slice(2));
 else if (start === 'client') showCustomerDisplay();
 else render();
+// Démo utilisable sans internet : ses fichiers sont gardés sur l'appareil.
+if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') navigator.serviceWorker.register('/demo-sw.js', { scope: '/demo' }).catch(() => {});
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('v=')) { location.replace('recu.html?v=' + v.slice(2)); return; } if (VIEWS.includes(v) && v !== state.view) go(v); });
 </script>
 </body>
