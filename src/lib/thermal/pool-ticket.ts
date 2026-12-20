@@ -1,9 +1,9 @@
-// Ticket de piscine (un par personne), format compact : formule, horaires et
+// Ticket de piscine (un par personne), format MINI : formule, horaires et
 // DATE en gros caractères pour un contrôle d'un coup d'œil à l'entrée.
 import { formatMoney, plainText } from '@/lib/format';
 import { POOL_HOURS } from '@/lib/pool';
 import type { PrintSettings } from './settings';
-import { logoReady, makeQr } from './ticket';
+import { makeQr } from './ticket';
 
 export type PoolTicket = {
   shopName: string;
@@ -68,76 +68,46 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
     return px;
   };
 
-  // Ticket COMPACT (≈ 4 cm) : logo + titre sur une ligne, formule et horaires,
-  // date bien lisible, puis QR à gauche et détails à droite.
-  // 1. Logo (petit, toujours imprimé) + titre
-  const LH = 64;
-  let tx = M;
-  {
-    const img = await logoReady();
-    if (img) {
-      const lw = Math.round((img.naturalWidth * LH) / img.naturalHeight);
-      g.imageSmoothingEnabled = false;
-      g.drawImage(img, M, y, lw, LH);
-      g.imageSmoothingEnabled = true;
-      tx = M + lw + 8;
-    }
-  }
-  const tw = W - M - tx;
-  g.textAlign = 'left';
-  fit('TICKET PISCINE', 26, tw);
-  g.fillText('TICKET PISCINE', tx, y + 8);
-  font(18);
-  g.fillText(plainText(t.shopName), tx, y + 40, tw);
-  y += LH + 6;
-
-  // 2. Formule + horaires, blanc sur noir
-  const band = plainText(`${t.label.toUpperCase()} · ${POOL_HOURS[t.kind].replace(/^de /, '')}`);
-  const bpx = fit(band, 26, W - 2 * M - 12);
-  const bh = Math.round(bpx * 1.4);
-  g.fillRect(M, y, W - 2 * M, bh);
-  g.fillStyle = '#fff';
-  g.textAlign = 'center';
-  g.fillText(band, W / 2, y + Math.round(bh * 0.17));
-  g.fillStyle = '#000';
-  y += bh + 4;
-
-  // 3. Jour + date, aussi grands que la largeur le permet
-  const d = poolDateParts(t.day);
-  const day = `${d.weekday.toUpperCase()} ${d.short}`;
-  const dpx = fit(day, S.paper === 80 ? 56 : 40, W - 2 * M);
-  g.textAlign = 'center';
-  g.fillText(day, W / 2, y);
-  y += Math.round(dpx * 1.12) + 4;
-
-  // 4. QR à gauche (carrés assez gros pour la thermique), détails à droite
-  let x2 = M;
+  // Ticket MINI (≈ 1,7 cm imprimés) : QR à gauche, tout le reste à droite.
+  // Plus de logo ni de pied de page : formule + horaires, jour, DATE en gros,
+  // prix, numéro et caissier.
   let size = 0;
   if (t.verifyUrl) {
     const q = makeQr(t.verifyUrl);
     const n = q.getModuleCount();
-    const cell = S.paper === 80 ? 5 : 4;
+    const cell = S.paper === 80 ? 5 : 4; // carrés assez gros pour la thermique
     size = n * cell;
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(M + c * cell, y + r * cell, cell, cell);
-    x2 = M + size + 10;
   }
+  const x2 = size ? M + size + 8 : M;
   const w2 = W - M - x2;
-  let y2 = y + 2;
-  g.textAlign = 'left';
-  const price = plainText(formatMoney(t.unitPrice, t.currency));
-  fit(price, 24, w2);
-  g.fillText(price, x2, y2);
-  y2 += 30;
-  for (const line of [`${t.number} (${t.index}/${t.count})`, `${t.time} · ${t.payment}`, t.cashier]) {
-    font(16);
-    g.fillText(plainText(line), x2, y2, w2);
-    y2 += 21;
-  }
-  y = Math.max(y + size, y2) + 6;
-  font(14);
+  const cx = x2 + w2 / 2;
+  let y2 = y;
   g.textAlign = 'center';
-  g.fillText(plainText(t.verifyUrl ? 'À présenter à l’entrée · scannez pour vérifier' : 'À présenter à l’entrée de la piscine'), W / 2, y, W - 2 * M);
-  y += 20;
+  // Formule + horaires, blanc sur noir
+  const band = plainText(`${t.label.toUpperCase()} ${POOL_HOURS[t.kind].replace(/^de /, '')}`);
+  const bpx = fit(band, 22, w2 - 8);
+  const bh = Math.round(bpx * 1.3);
+  g.fillRect(x2, y2, w2, bh);
+  g.fillStyle = '#fff';
+  g.fillText(band, cx, y2 + Math.round(bh * 0.14));
+  g.fillStyle = '#000';
+  y2 += bh + 3;
+  const line = (text: string, maxPx: number) => {
+    const px = fit(plainText(text), maxPx, w2);
+    g.fillText(plainText(text), cx, y2);
+    y2 += Math.round(px * 1.12);
+  };
+  const d = poolDateParts(t.day);
+  line(`PISCINE · ${d.weekday.toUpperCase()}`, 17);
+  line(d.short, S.paper === 80 ? 44 : 34);
+  line(`${formatMoney(t.unitPrice, t.currency)} · ${t.payment}`, 15);
+  font(14);
+  g.fillText(plainText(`${t.number} ${t.index}/${t.count} · ${t.time}`), cx, y2, w2);
+  y2 += Math.round(17 * k);
+  g.fillText(plainText(t.cashier), cx, y2, w2);
+  y2 += Math.round(17 * k);
+  y = Math.max(y + size, y2) + 2;
   y += Math.round(Math.max(0, Math.min(40, S.feed)) * 8);
 
   const out = document.createElement('canvas');
