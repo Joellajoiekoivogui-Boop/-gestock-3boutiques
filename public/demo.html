@@ -1414,11 +1414,11 @@ async function piscineCanvas(t, S = printSettings) {
   const fit = (s, maxPx, maxW) => { let px = Math.round(maxPx * k); for (; px > 12; px -= 1) { g.font = `bold ${px}px Arial, Helvetica, sans-serif`; if (g.measureText(s).width <= maxW) break; } return px; };
   const now = new Date(), dd = now.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   let y = 2;
-  // Même forme que l'ancien ticket (tout centré), en format court : petit logo (32 points) et QR en bas, à la fin.
+  // Même forme que l'ancien ticket (tout centré), en format court : logo réduit de moitié (≈ 1,2 cm) et QR en bas, à la fin.
   g.textAlign = 'center';
   const center = (s, maxPx, gap = 2) => { const px = fit(s, maxPx, W - 2 * M); g.fillText(s, W / 2, y); y += Math.round(px * 1.12) + gap; };
   await logoReady();
-  if (LOGO_IMG.naturalWidth) { const LH = 32, lw = Math.round(LOGO_IMG.naturalWidth * LH / LOGO_IMG.naturalHeight); g.imageSmoothingQuality = 'high'; g.drawImage(LOGO_IMG, Math.round((W - lw) / 2), y, lw, LH); y += LH + 3; }
+  if (LOGO_IMG.naturalWidth) { const LH = 100, lw = Math.round(LOGO_IMG.naturalWidth * LH / LOGO_IMG.naturalHeight); g.imageSmoothingQuality = 'high'; g.drawImage(LOGO_IMG, Math.round((W - lw) / 2), y, lw, LH); y += LH + 3; }
   center('Nabele Plus 2 · TICKET PISCINE', 18);
   const band = POOL[t.pool].label.toUpperCase(), bpx = fit(band, 24, W - 2 * M - 12), bh = Math.round(bpx * 1.3);
   g.fillRect(M, y, W - 2 * M, bh); g.fillStyle = '#fff'; g.fillText(band, W / 2, y + Math.round((bh - bpx) / 2)); g.fillStyle = '#000'; y += bh + 3;

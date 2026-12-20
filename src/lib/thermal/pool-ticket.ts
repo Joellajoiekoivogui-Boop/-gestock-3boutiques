@@ -72,8 +72,8 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
   };
 
   // Même forme que l'ancien ticket (tout centré : logo, boutique, TICKET
-  // PISCINE, bande de la formule), mais en format court : petit logo
-  // (32 points) et QR en bas, à la fin, avec la date en gros à côté.
+  // PISCINE, bande de la formule), mais en format court : logo réduit
+  // de moitié (≈ 1,2 cm) et QR en bas, à la fin, avec la date en gros à côté.
   g.textAlign = 'center';
   const center = (text: string, maxPx: number, gap = 2) => {
     const px = fit(plainText(text), maxPx, W - 2 * M);
@@ -82,7 +82,7 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
   };
   const logo = await logoReady();
   if (logo) {
-    const LH = 32; // moitié de l'ancien logo
+    const LH = 100; // moitié du logo de l'ancien ticket (≈ 1,2 cm)
     const lw = Math.round((logo.naturalWidth * LH) / logo.naturalHeight);
     g.imageSmoothingQuality = 'high'; // réduction lissée : plus nette à cette taille
     g.drawImage(logo, Math.round((W - lw) / 2), y, lw, LH);
