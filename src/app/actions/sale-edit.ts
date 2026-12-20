@@ -3,7 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authorizeAdmin } from '@/lib/auth';
+import type { SaleRow } from '@/lib/database.types';
 import { DENIED, fail, toUserMessage, type ActionResult } from '@/lib/errors';
+import type { PdfSale } from '@/lib/sales-pdf-data';
+import { salesToPdf } from '@/lib/sales-payload';
 import { createClient } from '@/lib/supabase/server';
 import { idSchema } from '@/lib/validation';
 
@@ -67,7 +70,7 @@ export async function amendSaleAction(values: AmendSaleValues): Promise<ActionRe
 }
 
 /** Ajouter une vente (import d'un PDF) : enregistrée comme à la caisse, dans la boutique choisie. */
-export async function addSaleAction(values: NewSaleValues): Promise<ActionResult<Saved>> {
+export async function addSaleAction(values: NewSaleValues): Promise<ActionResult<Saved & { replayed: boolean }>> {
   if (!(await authorizeAdmin())) return fail(DENIED);
   const parsed = newSaleSchema.safeParse(values);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? 'Vérifiez le formulaire.');
@@ -83,7 +86,38 @@ export async function addSaleAction(values: NewSaleValues): Promise<ActionResult
     p_shop_id: v.shopId,
   });
   if (error) return fail(toUserMessage(error));
-  const r = data as { sale_id: string; receipt_number: string; total_amount: number };
+  const r = data as { sale_id: string; receipt_number: string; total_amount: number; replayed?: boolean };
   revalidateSales(r.sale_id);
-  return { ok: true, data: { saleId: r.sale_id, receiptNumber: r.receipt_number, total: Number(r.total_amount) } };
+  return { ok: true, data: { saleId: r.sale_id, receiptNumber: r.receipt_number, total: Number(r.total_amount), replayed: !!r.replayed } };
+}
+
+const lookupSchema = z.object({
+  ids: z.array(z.string().max(64)).max(2000).default([]),
+  receipts: z.array(z.string().regex(/^[A-Za-z0-9-]{3,40}$/)).max(2000).default([]),
+});
+
+/** Import d'un PDF : quelles ventes existent déjà dans l'historique (par identifiant ou n° de reçu) ? */
+export async function lookupSalesAction(values: z.input<typeof lookupSchema>): Promise<ActionResult<{ sales: PdfSale[] }>> {
+  if (!(await authorizeAdmin())) return fail(DENIED);
+  const parsed = lookupSchema.safeParse(values);
+  if (!parsed.success) return fail('Requête invalide.');
+  const ids = [...new Set(parsed.data.ids.filter((id) => idSchema.safeParse(id).success))];
+  const receipts = [...new Set(parsed.data.receipts)];
+  const supabase = await createClient();
+  const rows: SaleRow[] = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await supabase.from('sales').select('*').in('id', ids.slice(i, i + 150));
+    if (error) return fail(toUserMessage(error));
+    rows.push(...((data ?? []) as SaleRow[]));
+  }
+  for (let i = 0; i < receipts.length; i += 150) {
+    const { data, error } = await supabase.from('sales').select('*').in('receipt_number', receipts.slice(i, i + 150));
+    if (error) return fail(toUserMessage(error));
+    for (const r of (data ?? []) as SaleRow[]) if (!rows.some((x) => x.id === r.id)) rows.push(r);
+  }
+  const { data: shops } = await supabase.from('shops').select('id, name');
+  const sales = await salesToPdf(supabase, rows, new Map((shops ?? []).map((x) => [x.id, x.name])));
+  if (!sales) return fail('Lecture des ventes impossible.');
+  sales.sort((a, b) => a.at.localeCompare(b.at));
+  return { ok: true, data: { sales } };
 }

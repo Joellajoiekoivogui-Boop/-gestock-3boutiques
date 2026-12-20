@@ -160,6 +160,8 @@ tr.off td { opacity: .55; } tr.off td b { text-decoration: line-through; }
 .implist { list-style: none; margin: 0; padding: 0; } .implist li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--border); }
 .implist li:first-child { border-top: 0; } .implist small { display: block; color: var(--muted-ink); } .implist .right { display: flex; align-items: center; gap: 10px; flex: none; }
 .implist li.off .art { text-decoration: line-through; }
+.imprep { padding: 12px 20px; border-bottom: 1px solid var(--border); font-size: 14px; } .imprep ul { margin: 4px 0 0 18px; color: var(--muted-ink); }
+.imppreview { display: block; width: 100%; height: 70vh; border: 0; border-bottom: 1px solid var(--border); }
 @media (max-width: 600px) { .edrow { grid-template-columns: 1fr; } .implist li { flex-direction: column; } }
 .thead h2 { font: 700 24px var(--serif); display: flex; align-items: baseline; gap: 8px; white-space: nowrap; min-width: 0; }
 .thead h2 small { font: 500 15px var(--sans); color: var(--muted-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1410,20 +1412,68 @@ async function receiptPdf(s) {
 async function runPdf(fn, name) {
   try { savePdf(await fn(), name); } catch (e) { state.flash = 'Le PDF n’a pas pu être créé : ' + e.message; render(); }
 }
+// Import : tous les PDF sont acceptés (PDF de la démo, PDF de l'application, autre PDF).
+// Les ventes absentes de l'historique y sont ajoutées (stock déduit), une seule fois.
+const normTxt = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+function readAppData(buf) {   // PDF téléchargé depuis l'application réelle (« %MG-VENTES-1: »)
+  const text = new TextDecoder('latin1').decode(new Uint8Array(buf));
+  const b64 = [...text.matchAll(/%MG-VENTES-1:(\S+)/g)].map((m) => m[1]).join('');
+  if (!b64) return null;
+  try { const d = JSON.parse(decodeURIComponent(escape(atob(b64)))); return d && d.kind === 'mg-ventes' && Array.isArray(d.sales) ? d : null; } catch (e) { return null; }
+}
+function fromAppSale(x) {
+  const shop = (SHOPS.find((sh) => normTxt(sh.name) === normTxt(x.shopName)) || {}).id || null;
+  const at = new Date(x.at), ok = !isNaN(at);
+  return { no: x.receipt, shop, by: x.cashier || '', time: ok ? at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '', before: ok && at.toDateString() !== new Date().toDateString() ? at.toLocaleDateString('fr-FR') + ' ' + at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : undefined,
+    pay: { cash: 'cash', orange_money: 'om', credit: 'credit' }[x.method] || x.method, total: Number(x.total) || 0, cancelled: x.status === 'cancelled' || x.status === 'refunded', note: x.note || undefined,
+    lines: (x.lines || []).map((l) => ({ id: null, q: l.quantity, name: l.name, price: l.unitPrice })) };
+}
+async function pdfRawText(buf) {   // texte brut, flux compressés compris (pour y chercher des n° de reçu)
+  const bytes = new Uint8Array(buf), text = new TextDecoder('latin1').decode(bytes), parts = [text], re = /stream\r?\n/g;
+  let m, n = 0;
+  while ((m = re.exec(text)) && n++ < 500) {
+    const start = m.index + m[0].length, end = text.indexOf('endstream', start); if (end === -1) break;
+    const dict = text.slice(Math.max(0, m.index - 300), m.index);
+    if (/FlateDecode/.test(dict.slice(dict.lastIndexOf('<<'))) && window.DecompressionStream) {
+      let stop = end; while (stop > start && (bytes[stop - 1] === 10 || bytes[stop - 1] === 13)) stop--;
+      try { parts.push(new TextDecoder('latin1').decode(await new Response(new Blob([bytes.subarray(start, stop)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())); } catch (e) { /* flux illisible */ }
+    }
+    re.lastIndex = end;
+  }
+  return parts.join('\n');
+}
 async function importPdf(file) {
-  const data = readData(await file.arrayBuffer());
-  if (!data) { state.flash = 'Ce PDF ne peut pas être importé : seuls les PDF téléchargés depuis « Mes ventes › Télécharger en PDF » (ou le PDF d’un reçu) contiennent les ventes.'; render(); return; }
-  let added = 0;
-  data.sales.forEach((x) => {
+  const buf = await file.arrayBuffer();
+  let list = null, source = 'demo';
+  const demo = readData(buf);
+  if (demo) list = demo.sales;
+  if (!list) { const app = readAppData(buf); if (app) { list = app.sales.map(fromAppSale); source = 'app'; } }
+  if (!list) {
+    const nos = [...new Set((await pdfRawText(buf)).match(/\b[A-Z][A-Z0-9]{0,7}-\d{4}-\d{4,8}(?:-M\d{1,3})?\b/g) || [])];
+    const known = nos.filter((no) => state.sales.some((s) => s.no === no));
+    if (known.length) { list = known.map((no) => state.sales.find((s) => s.no === no)); source = 'receipts'; }
+  }
+  if (state.imported && state.imported.url) URL.revokeObjectURL(state.imported.url);
+  const rep = { source: list ? source : 'none', read: list ? list.length : 0, added: [], present: 0, skipped: [] };
+  (list || []).forEach((x) => {
     const local = state.sales.find((s) => s.no === x.no);
-    // Déjà sur cet appareil : on reprend seulement une annulation / modification faite ailleurs.
-    if (local) { if (x.cancelled && !local.cancelled) Object.assign(local, { cancelled: true, replacedBy: x.replacedBy, cancelReason: x.cancelReason }); return; }
-    const lines = x.lines.filter((l) => prod(l.id) && l.q > 0).map((l) => ({ id: l.id, q: l.q }));
-    if (!lines.length) return;
-    state.sales.unshift({ ...x, lines, imported: true }); added++;
+    // Déjà dans l'historique : on reprend seulement une annulation / modification faite ailleurs.
+    if (local) { rep.present++; if (x.cancelled && !local.cancelled) Object.assign(local, { cancelled: true, replacedBy: x.replacedBy, cancelReason: x.cancelReason }); return; }
+    if (x.cancelled) { rep.skipped.push({ no: x.no, why: 'annulée dans le PDF : non ajoutée' }); return; }
+    if (!x.shop) { rep.skipped.push({ no: x.no, why: 'boutique introuvable' }); return; }
+    const miss = [], lines = x.lines.map((l) => {
+      const p = (l.id && prod(l.id) && prod(l.id).shop === x.shop ? prod(l.id) : null) || PRODUCTS.find((q) => q.shop === x.shop && normTxt(q.name) === normTxt(l.name));
+      if (!p) miss.push(l.name || '?'); return p ? { id: p.id, q: Math.max(1, Math.round(Number(l.q) || 1)) } : null;
+    });
+    if (miss.length) { rep.skipped.push({ no: x.no, why: 'article(s) introuvable(s) : ' + miss.join(', ') }); return; }
+    if (!lines.length) { rep.skipped.push({ no: x.no, why: 'aucun article' }); return; }
+    if (!['cash', 'om', 'credit', 'other'].includes(x.pay)) { rep.skipped.push({ no: x.no, why: 'mode de paiement inconnu' }); return; }
+    lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) { p.stock = Math.max(0, p.stock - l.q); addMovement(p, 'Vente', -l.q, 'Vente importée ' + x.no); } });
+    state.sales.unshift({ ...x, lines, imported: true, note: x.note || 'Ajoutée depuis un PDF importé' }); rep.added.push(x.no);
   });
-  state.imported = { name: file.name, nos: data.sales.map((x) => x.no) };
-  state.flash = `${data.sales.length} vente(s) lue(s) dans le PDF${added ? `, dont ${added} ajoutée(s) à l’historique` : ''}.`;
+  const url = list ? null : URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
+  state.imported = { name: file.name, nos: (list || []).map((x) => x.no).filter((no) => state.sales.some((s) => s.no === no)), rep, url };
+  state.flash = !list ? 'PDF importé : aucune vente lisible, ajoutez ses ventes avec « Ajouter une vente ».' : `${rep.read} vente(s) lue(s) dans le PDF${rep.added.length ? `, dont ${rep.added.length} ajoutée(s) à l’historique` : ''}.`;
   state.view = 'ventes'; render();
 }
 function importedCard() {
@@ -1431,6 +1481,8 @@ function importedCard() {
   const rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean);
   return `<section class="panel imported" aria-labelledby="imp-title"><div class="head"><h2 id="imp-title">${icon('fileup')} PDF importé : ${esc(im.name)}</h2>
     <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-edopen="new">${icon('plus')} Ajouter une vente</button><button type="button" class="btn green" data-imppdf>${icon('filedown')} Télécharger le PDF mis à jour</button><button type="button" class="btn ghost" data-impclose aria-label="Fermer l’import">${icon('x')}</button></span></div>
+    ${im.rep ? `<div class="imprep">${im.rep.source === 'none' ? '<b>Aucune vente lisible dans ce PDF.</b> Il est quand même importé : regardez-le ci-dessous et saisissez ses ventes avec « Ajouter une vente ».' : `<b>${im.rep.read} vente(s) lue(s)${im.rep.source === 'app' ? ' (PDF de l’application)' : im.rep.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}</b> · ${im.rep.added.length} ajoutée(s) à l’historique · ${im.rep.present} déjà présente(s)${im.rep.skipped.length ? ` · ${im.rep.skipped.length} non ajoutée(s) :<ul>${im.rep.skipped.map((x) => `<li>${esc(x.no)} — ${esc(x.why)}</li>`).join('')}</ul>` : ''}`}</div>` : ''}
+    ${im.url ? `<object class="imppreview" data="${im.url}" type="application/pdf" aria-label="Aperçu du PDF importé"><p><a href="${im.url}" target="_blank" rel="noreferrer">Ouvrir le PDF</a></p></object>` : ''}
     <ul class="implist">${rows.map((s) => `<li class="${s.cancelled ? 'off' : ''}"><div><b>${s.no}</b> <span class="badge${s.cancelled ? ' off' : unpaid(s) ? ' warn' : ''}">${esc(saleStatus(s))}</span><small>${s.before || s.time} · ${esc(shopName(s.shop))} · ${esc(s.by)} · ${esc(payText(s))}</small>
       <small class="art">${s.lines.map((l) => l.q + ' × ' + esc(prod(l.id).name)).join(', ')}</small>${s.note ? `<small>${esc(s.note)}</small>` : ''}</div>
       <div class="right"><b>${money(s.total)}</b>${canAmend(s) ? `<button type="button" class="btn" data-amend="${s.no}">${icon('pencil')} Modifier</button>` : ''}</div></li>`).join('')}</ul></section>`;
@@ -1447,7 +1499,7 @@ document.addEventListener('click', (e) => {
   else if ('salespdf' in d) runPdf(() => salesPdf(shopSalesAll().filter(isToday), `Ventes du ${todayFr()} — ${state.shop === 'all' ? 'toutes les boutiques' : shopName(state.shop)}`), `ventes-${new Date().toISOString().slice(0, 10)}.pdf`);
   else if (d.salepdf) { const s = state.sales.find((x) => x.no === d.salepdf); if (s) runPdf(() => receiptPdf(s), `recu-${s.no}.pdf`); }
   else if ('imppdf' in d) { const im = state.imported, rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean); runPdf(() => salesPdf(rows, 'Ventes (PDF importé, mis à jour)'), im.name.replace(/\.pdf$/i, '') + '-modifie.pdf'); }
-  else if ('impclose' in d) { state.imported = null; render(); }
+  else if ('impclose' in d) { if (state.imported.url) URL.revokeObjectURL(state.imported.url); state.imported = null; render(); }
 });
 document.addEventListener('input', (e) => {
   if (!state.ed) return;

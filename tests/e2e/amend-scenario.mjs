@@ -148,9 +148,9 @@ try {
     assert.ok(receipts.includes(added.receipt_number), receipts.join(', '));
   });
 
-  await step('un PDF ordinaire est refusé', async () => {
+  await step('un PDF ordinaire est accepté (aperçu, ventes à saisir)', async () => {
     await page.locator('input[type=file]').setInputFiles({ name: 'autre.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') });
-    await page.getByText('Ce PDF ne peut pas être importé').waitFor();
+    await page.getByText('Aucune vente lisible dans ce PDF.').waitFor();
   });
 
   assert.deepEqual(errors, []);

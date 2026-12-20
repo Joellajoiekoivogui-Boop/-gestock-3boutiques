@@ -1,9 +1,11 @@
 // Génération du reçu en PDF dans le navigateur (jsPDF chargé à la demande).
 // Formats : ticket 80 mm, ticket 58 mm (hauteur ajustée au contenu) et A4.
 import type { ReceiptFormat } from '@/lib/database.types';
-import { formatAmount, formatDateTime } from '@/lib/format';
+import { formatAmount, formatDateTime, SALE_STATUS_LABELS } from '@/lib/format';
 import { pdfSafe, RECEIPT_STATUS_LABELS } from '@/lib/receipt';
 import type { ReceiptData } from '@/lib/sales';
+import { downloadBytes } from '@/lib/sales-pdf';
+import { appendSalesData } from '@/lib/sales-pdf-data';
 import { makeQr, verifyUrlFor } from '@/lib/thermal/ticket';
 
 type Op =
@@ -126,5 +128,32 @@ export async function downloadReceiptPdf(data: ReceiptData, format: ReceiptForma
     }
   }
 
-  doc.save(`recu-${data.sale.receipt_number}.pdf`);
+  // La vente est cachée dans le PDF : il peut être ré-importé (Historique des ventes › Importer un PDF).
+  const s = data.sale;
+  const bytes = appendSalesData(doc.output('arraybuffer'), {
+    kind: 'mg-ventes',
+    v: 1,
+    exportedAt: new Date().toISOString(),
+    currency: data.settings.currency,
+    title: `Reçu ${s.receipt_number}`,
+    sales: [
+      {
+        id: s.id,
+        receipt: s.receipt_number,
+        at: s.created_at,
+        shopId: s.shop_id,
+        shopName: data.shopName ?? '',
+        cashier: s.cashier_name,
+        method: s.payment_method,
+        methodLabel: s.payment_method_label,
+        status: s.sale_status,
+        statusLabel: SALE_STATUS_LABELS[s.sale_status],
+        discount: Number(s.discount_amount),
+        total: Number(s.total_amount),
+        lines: data.items.map((it) => ({ productId: it.product_id ?? '', name: it.product_name, quantity: it.quantity, unitPrice: Number(it.unit_price) })),
+        note: s.note,
+      },
+    ],
+  });
+  downloadBytes(bytes, `recu-${s.receipt_number}.pdf`);
 }

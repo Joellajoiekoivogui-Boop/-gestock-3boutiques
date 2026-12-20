@@ -1,13 +1,17 @@
 'use client';
 
-// Import d'un PDF de ventes exporté par l'application : les ventes qu'il
-// contient sont affichées, on peut les modifier (administrateur), en ajouter,
-// puis télécharger le PDF mis à jour.
+// Import d'un PDF : tous les PDF sont acceptés.
+// - PDF des ventes ou d'un reçu téléchargé depuis l'application, PDF de la démo :
+//   les ventes cachées dans le fichier sont relues ;
+// - autre PDF : on y cherche des n° de reçu connus ; sinon il s'affiche en
+//   aperçu et on saisit ses ventes avec « Ajouter une vente ».
+// Les ventes du PDF absentes de l'historique y sont ajoutées automatiquement
+// (comme à la caisse : stock et chiffre du jour), une seule fois par vente.
 import { FileDown, FileUp, Loader2, PencilLine, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { addSaleAction, amendSaleAction } from '@/app/actions/sale-edit';
+import { addSaleAction, amendSaleAction, lookupSalesAction } from '@/app/actions/sale-edit';
 import { SaleEditor, type EditorPayment, type EditorProduct } from '@/components/sales/sale-editor';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,20 +21,37 @@ import { Field } from '@/components/ui/field';
 import { NativeSelect } from '@/components/ui/native-select';
 import { formatMoney } from '@/lib/format';
 import { buildSalesPdf, downloadBytes } from '@/lib/sales-pdf';
-import { extractSalesData, type PdfSale, type PdfSalesPayload } from '@/lib/sales-pdf-data';
+import {
+  extractDemoSales,
+  extractSalesData,
+  findReceiptNumbers,
+  importKey,
+  pdfRawText,
+  type DemoPdfSale,
+  type PdfSale,
+  type PdfSalesPayload,
+} from '@/lib/sales-pdf-data';
 
 type Shop = { id: string; name: string };
+type Report = { source: 'app' | 'demo' | 'receipts' | 'none'; read: number; added: string[]; present: number; skipped: { receipt: string; why: string }[] };
+
+const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const DEMO_SHOPS: Record<string, string> = { np1: 'Nabele Plus 1', np2: 'Nabele Plus 2' };
+const DEMO_METHODS: Record<string, string> = { cash: 'cash', om: 'orange_money', credit: 'credit', other: 'other' };
 
 export function SalesImport({
   products,
   payments,
   shops,
+  allShops,
   currency,
   cashierName,
 }: {
   products: EditorProduct[];
   payments: EditorPayment[];
   shops: Shop[];
+  /** Toutes les boutiques (pour retrouver celle d'une vente du PDF). */
+  allShops: Shop[];
   currency: string;
   cashierName: string;
 }) {
@@ -48,20 +69,182 @@ export function SalesImport({
   const sales = payload?.sales ?? [];
   const shopProducts = (shopId: string) => products.filter((p) => p.shopId === shopId);
 
+  const [report, setReport] = useState<Report | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const shopOf = (s: PdfSale) =>
+    allShops.find((x) => x.id === s.shopId) ?? allShops.find((x) => norm(x.name) === norm(s.shopName)) ?? null;
+
+  function fromDemo(list: DemoPdfSale[], title: string): PdfSalesPayload {
+    const today = new Date();
+    return {
+      kind: 'mg-ventes',
+      v: 1,
+      exportedAt: today.toISOString(),
+      currency,
+      title,
+      sales: list.map((d) => {
+        const shopName = DEMO_SHOPS[d.shop] ?? d.shop;
+        const shop = allShops.find((x) => norm(x.name) === norm(shopName));
+        const [h, m] = (d.time ?? '').split(':').map(Number);
+        const at = new Date(today);
+        if (Number.isFinite(h) && Number.isFinite(m)) at.setHours(h!, m!, 0, 0);
+        const method = DEMO_METHODS[d.pay ?? 'cash'] ?? 'cash';
+        return {
+          id: null,
+          receipt: d.no,
+          at: at.toISOString(),
+          shopId: shop?.id ?? '',
+          shopName,
+          cashier: d.by ?? '',
+          method,
+          methodLabel: payments.find((p) => p.code === method)?.label ?? method,
+          status: d.cancelled ? 'cancelled' : 'completed',
+          statusLabel: d.cancelled ? 'Annulée' : 'Payée',
+          discount: 0,
+          total: Number(d.total) || 0,
+          lines: d.lines.map((l) => {
+            const p = products.find((x) => x.shopId === shop?.id && norm(x.name) === norm(l.name ?? ''));
+            return { productId: p?.id ?? '', name: l.name ?? p?.name ?? '?', quantity: Math.max(1, Math.round(Number(l.q) || 1)), unitPrice: Number(l.price ?? p?.price ?? 0) };
+          }),
+          note: d.note ?? null,
+        };
+      }),
+    };
+  }
+
+  /** Ajoute à l'historique les ventes du PDF qui n'y sont pas. */
+  async function addMissing(data: PdfSalesPayload, r: Report): Promise<PdfSalesPayload> {
+    const ids = data.sales.map((s) => s.id).filter((id): id is string => !!id);
+    const look = ids.length ? await lookupSalesAction({ ids }) : ({ ok: true, data: { sales: [] } } as const);
+    if (!look.ok) {
+      toast.error(`Vérification de l’historique impossible : ${look.error}`);
+      return data;
+    }
+    const known = new Set(look.data.sales.map((s) => s.id));
+    const sales = [...data.sales];
+    for (let i = 0; i < sales.length; i++) {
+      const s = sales[i]!;
+      const skip = (why: string) => r.skipped.push({ receipt: s.receipt, why });
+      if (s.id && known.has(s.id)) {
+        r.present++;
+        continue;
+      }
+      if (s.status !== 'completed' && s.status !== 'partially_refunded') {
+        skip(`${s.statusLabel} dans le PDF : non ajoutée`);
+        continue;
+      }
+      const shop = shopOf(s);
+      if (!shop) {
+        skip(`boutique « ${s.shopName || '?'} » introuvable`);
+        continue;
+      }
+      const missing: string[] = [];
+      const lines = s.lines.map((l) => {
+        const p =
+          products.find((x) => x.id === l.productId && x.shopId === shop.id) ??
+          products.find((x) => x.shopId === shop.id && norm(x.name) === norm(l.name));
+        if (!p) missing.push(l.name);
+        return { productId: p?.id ?? '', name: p?.name ?? l.name, quantity: l.quantity, unitPrice: p?.price ?? l.unitPrice };
+      });
+      if (!lines.length) {
+        skip('aucun article');
+        continue;
+      }
+      if (missing.length) {
+        skip(`article(s) introuvable(s) dans ${shop.name} : ${missing.join(', ')}`);
+        continue;
+      }
+      if (s.method === 'credit') {
+        skip('vente à crédit : à saisir à la caisse avec le nom du client');
+        continue;
+      }
+      const method = payments.some((p) => p.code === s.method) ? s.method : null;
+      if (!method) {
+        skip(`mode de paiement « ${s.methodLabel || s.method} » non disponible`);
+        continue;
+      }
+      const day = new Date(s.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+      const res = await addSaleAction({
+        shopId: shop.id,
+        key: await importKey(s.receipt, s.at, s.shopName, String(s.total)),
+        lines: lines.map(({ productId, quantity }) => ({ productId, quantity })),
+        method,
+        note: `Importée d’un PDF : reçu d’origine ${s.receipt} du ${day}`.slice(0, 400),
+      });
+      if (!res.ok) {
+        skip(res.error);
+        continue;
+      }
+      if (res.data.replayed) r.present++;
+      else r.added.push(res.data.receiptNumber);
+      sales[i] = {
+        ...s,
+        id: res.data.saleId,
+        receipt: res.data.receiptNumber,
+        shopId: shop.id,
+        shopName: shop.name,
+        method,
+        status: 'completed',
+        statusLabel: 'Payée',
+        discount: 0,
+        total: res.data.total,
+        lines: lines.map(({ productId, name, quantity, unitPrice }) => ({ productId, name, quantity, unitPrice })),
+        note: `Ajoutée à l’historique (reçu d’origine ${s.receipt} du ${day})${res.data.total !== s.total ? ` · total au prix actuel : ${money(res.data.total)} au lieu de ${money(s.total)}` : ''}`,
+      };
+    }
+    return { ...data, sales };
+  }
+
   async function onFile(file: File | undefined) {
     if (!file) return;
     setError(null);
-    const data = extractSalesData(await file.arrayBuffer());
-    if (!data) {
-      setPayload(null);
-      setError(
-        'Ce PDF ne peut pas être importé : seuls les PDF téléchargés depuis « Historique des ventes › Télécharger en PDF » contiennent les ventes à relire.',
-      );
-      return;
+    setReport(null);
+    setPreview(null);
+    setPayload(null);
+    setImporting(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const title = file.name.replace(/\.pdf$/i, '');
+      const empty = (): PdfSalesPayload => ({ kind: 'mg-ventes', v: 1, exportedAt: new Date().toISOString(), currency, title, sales: [] });
+      const r: Report = { source: 'app', read: 0, added: [], present: 0, skipped: [] };
+      let data = extractSalesData(bytes);
+      if (!data) {
+        const demo = extractDemoSales(bytes);
+        if (demo) {
+          data = fromDemo(demo, title);
+          r.source = 'demo';
+        }
+      }
+      if (!data) {
+        const numbers = findReceiptNumbers(await pdfRawText(bytes));
+        if (numbers.length) {
+          const found = await lookupSalesAction({ receipts: numbers });
+          if (found.ok && found.data.sales.length) {
+            data = { ...empty(), sales: found.data.sales };
+            r.source = 'receipts';
+          }
+        }
+      }
+      if (!data) {
+        data = empty();
+        r.source = 'none';
+        setPreview(URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' })));
+      }
+      r.read = data.sales.length;
+      data = await addMissing(data, r);
+      setFileName(file.name);
+      setPayload(data);
+      setReport(r);
+      if (r.added.length) toast.success(`${r.added.length} vente(s) ajoutée(s) à l’historique.`);
+      else if (r.source !== 'none') toast.success(`${r.read} vente(s) lue(s) dans le PDF.`);
+    } catch {
+      setError('Ce fichier n’a pas pu être lu. Vérifiez que c’est bien un PDF.');
+    } finally {
+      setImporting(false);
     }
-    setFileName(file.name);
-    setPayload(data);
-    toast.success(`${data.sales.length} vente(s) importée(s).`);
   }
 
   function replaceSale(index: number, next: PdfSale, old?: Partial<PdfSale>) {
@@ -93,9 +276,9 @@ export function SalesImport({
     <div className="grid gap-4">
       <Card>
         <CardContent className="flex flex-wrap items-center gap-3">
-          <input ref={input} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} aria-label="Choisir le PDF des ventes" />
-          <Button onClick={() => input.current?.click()}>
-            <FileUp /> Choisir un PDF de ventes
+          <input ref={input} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} aria-label="Choisir le PDF à importer" />
+          <Button onClick={() => input.current?.click()} disabled={importing}>
+            {importing ? <Loader2 className="animate-spin" /> : <FileUp />} {importing ? 'Import en cours…' : 'Choisir un PDF'}
           </Button>
           {payload && (
             <>
@@ -117,14 +300,70 @@ export function SalesImport({
               {error}
             </p>
           )}
-          {!payload && !error && (
+          {!payload && !error && !importing && (
             <p className="w-full text-sm text-muted-foreground">
-              Choisissez un PDF téléchargé depuis l’historique des ventes. Ses ventes s’affichent ici : vous pouvez les modifier,
-              en ajouter, puis télécharger le PDF à jour. Chaque modification est enregistrée dans l’application.
+              Choisissez n’importe quel PDF : PDF des ventes ou d’un reçu téléchargé depuis l’application, PDF de la démo, ou un
+              autre PDF. Les ventes qui ne sont pas encore dans l’historique y sont ajoutées automatiquement (une seule fois, même
+              si vous importez le PDF plusieurs fois). Vous pouvez ensuite les modifier, en ajouter et télécharger le PDF à jour.
             </p>
           )}
         </CardContent>
       </Card>
+
+      {report && (
+        <Card>
+          <CardContent className="grid gap-2 text-sm">
+            <p className="font-semibold">
+              {report.source === 'none'
+                ? 'Aucune vente lisible dans ce PDF.'
+                : `${report.read} vente(s) lue(s) dans le PDF${report.source === 'demo' ? ' (PDF de la démo)' : report.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}.`}
+            </p>
+            {report.source !== 'none' && (
+              <ul className="grid gap-1">
+                <li>
+                  <b>{report.added.length}</b> ajoutée(s) à l’historique{report.added.length ? ` : ${report.added.join(', ')}` : ''}
+                </li>
+                <li>
+                  <b>{report.present}</b> déjà présente(s) dans l’historique
+                </li>
+                {report.skipped.length > 0 && (
+                  <li>
+                    <b>{report.skipped.length}</b> non ajoutée(s) :
+                    <ul className="ml-5 list-disc text-muted-foreground">
+                      {report.skipped.map((x, i) => (
+                        <li key={`${x.receipt}-${i}`}>
+                          {x.receipt} — {x.why}
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                )}
+              </ul>
+            )}
+            {report.source === 'none' && (
+              <p className="text-muted-foreground">
+                Le PDF est quand même importé : regardez-le ci-dessous et saisissez ses ventes avec « Ajouter une vente » ; elles
+                sont enregistrées dans l’historique et ajoutées au PDF à jour.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {preview && (
+        <Card className="py-0">
+          <CardContent className="px-0">
+            <object data={preview} type="application/pdf" className="h-[70dvh] w-full rounded-xl" aria-label={`Aperçu de ${fileName}`}>
+              <p className="p-4 text-sm">
+                Aperçu indisponible sur cet appareil.{' '}
+                <a href={preview} target="_blank" rel="noreferrer" className="underline">
+                  Ouvrir le PDF
+                </a>
+              </p>
+            </object>
+          </CardContent>
+        </Card>
+      )}
 
       {payload && (
         <Card className="py-0">
@@ -144,8 +383,9 @@ export function SalesImport({
                           <b>{s.receipt}</b>
                         )}
                         <Badge variant={s.status === 'completed' ? 'secondary' : 'outline'}>{s.statusLabel}</Badge>
+                        {!s.id && <Badge variant="destructive">Pas dans l’historique</Badge>}
                         <span className="text-sm text-muted-foreground">
-                          {new Date(s.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · {s.shopName} · {s.cashier} · {s.methodLabel}
+                          {[new Date(s.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }), s.shopName, s.cashier, s.methodLabel].filter(Boolean).join(' · ')}
                         </span>
                       </p>
                       <p className={`text-sm ${s.status === 'cancelled' ? 'text-muted-foreground line-through' : ''}`}>

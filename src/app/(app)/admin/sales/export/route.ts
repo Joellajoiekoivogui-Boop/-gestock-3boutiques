@@ -2,6 +2,7 @@ import { getSession, getSettings } from '@/lib/auth';
 import { csvResponse, toCsv } from '@/lib/csv';
 import type { SaleRow } from '@/lib/database.types';
 import { formatDateTime, SALE_STATUS_LABELS } from '@/lib/format';
+import { salesToPdf } from '@/lib/sales-payload';
 import { can } from '@/lib/permissions';
 import { listSales, parseSalesFilters } from '@/lib/sales-query';
 import { getShopScope } from '@/lib/shop';
@@ -28,43 +29,15 @@ export async function GET(request: Request) {
 
   // Données du PDF (liste des ventes avec leurs articles, ré-importable).
   if (url.searchParams.get('format') === 'json') {
-    const items = new Map<string, PdfSalesPayload['sales'][number]['lines']>();
-    for (let i = 0; i < rows.length; i += 150) {
-      const ids = rows.slice(i, i + 150).map((r) => r.id);
-      const { data, error } = await supabase
-        .from('sale_items')
-        .select('sale_id, product_id, product_name, quantity, unit_price')
-        .in('sale_id', ids)
-        .order('product_name');
-      if (error) return new Response('Erreur de lecture des articles.', { status: 500 });
-      for (const it of data ?? []) {
-        const list = items.get(it.sale_id) ?? [];
-        list.push({ productId: it.product_id ?? '', name: it.product_name, quantity: it.quantity, unitPrice: Number(it.unit_price) });
-        items.set(it.sale_id, list);
-      }
-    }
+    const sales = await salesToPdf(supabase, rows, names);
+    if (!sales) return new Response('Erreur de lecture des articles.', { status: 500 });
     const payload: PdfSalesPayload = {
       kind: 'mg-ventes',
       v: 1,
       exportedAt: new Date().toISOString(),
       currency: settings?.currency ?? 'GNF',
       title: `Ventes — ${settings?.name ?? 'MassaGui Fils'}${scope.current ? ` — ${scope.current.name}` : ''}`,
-      sales: rows.map((s) => ({
-        id: s.id,
-        receipt: s.receipt_number,
-        at: s.created_at,
-        shopId: s.shop_id,
-        shopName: names.get(s.shop_id) ?? '',
-        cashier: s.cashier_name,
-        method: s.payment_method,
-        methodLabel: s.payment_method_label,
-        status: s.sale_status,
-        statusLabel: SALE_STATUS_LABELS[s.sale_status],
-        discount: Number(s.discount_amount),
-        total: Number(s.total_amount),
-        lines: items.get(s.id) ?? [],
-        note: s.note,
-      })),
+      sales,
     };
     return Response.json(payload, { headers: { 'Cache-Control': 'no-store' } });
   }

@@ -91,3 +91,87 @@ export function extractSalesData(pdf: ArrayBuffer | Uint8Array): PdfSalesPayload
 }
 
 export const saleSubtotal = (lines: PdfSaleLine[]) => lines.reduce((n, l) => n + l.quantity * l.unitPrice, 0);
+
+// ---------------------------------------------------------------------------
+// Autres PDF : PDF de la démo, PDF quelconque.
+
+/** Vente telle qu'enregistrée par la démo (« Mes ventes › Télécharger en PDF » de demo.html). */
+export type DemoPdfSale = {
+  no: string;
+  shop: string; // np1 / np2
+  by?: string;
+  time?: string;
+  before?: string;
+  pay?: string; // cash, om, credit, other
+  total?: number;
+  cancelled?: boolean;
+  note?: string;
+  lines: { id: string; q: number; name?: string; price?: number }[];
+};
+
+const DEMO_MARK = '%MG-VENTES-DEMO-1:';
+
+/** Relit les ventes cachées dans un PDF de la démo (null sinon). */
+export function extractDemoSales(pdf: ArrayBuffer | Uint8Array): DemoPdfSale[] | null {
+  const text = new TextDecoder('latin1').decode(pdf instanceof Uint8Array ? pdf : new Uint8Array(pdf));
+  let b64 = '';
+  for (const m of text.matchAll(/%MG-VENTES-DEMO-1:(\S+)/g)) b64 += m[1];
+  if (!b64 || !text.includes(DEMO_MARK)) return null;
+  try {
+    const d = JSON.parse(new TextDecoder().decode(fromBase64(b64))) as { kind?: string; sales?: DemoPdfSale[] };
+    if (d?.kind !== 'mg-ventes-demo' || !Array.isArray(d.sales)) return null;
+    return d.sales.filter((s) => s && typeof s.no === 'string' && Array.isArray(s.lines));
+  } catch {
+    return null;
+  }
+}
+
+async function inflate(data: Uint8Array): Promise<string | null> {
+  try {
+    const stream = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate'));
+    return new TextDecoder('latin1').decode(await new Response(stream).arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+/** Texte brut d'un PDF quelconque (flux non compressés et flux « FlateDecode »). Approximatif : sert à y retrouver des n° de reçu. */
+export async function pdfRawText(pdf: ArrayBuffer | Uint8Array): Promise<string> {
+  const bytes = pdf instanceof Uint8Array ? pdf : new Uint8Array(pdf);
+  const text = new TextDecoder('latin1').decode(bytes);
+  const parts = [text];
+  const re = /stream\r?\n/g;
+  let m: RegExpExecArray | null;
+  let n = 0;
+  while ((m = re.exec(text)) && n < 500) {
+    const start = m.index + m[0].length;
+    const end = text.indexOf('endstream', start);
+    if (end === -1) break;
+    const dict = text.slice(Math.max(0, m.index - 300), m.index);
+    if (/FlateDecode/.test(dict.slice(dict.lastIndexOf('<<')))) {
+      let stop = end;
+      while (stop > start && (bytes[stop - 1] === 0x0a || bytes[stop - 1] === 0x0d)) stop--;
+      const out = await inflate(bytes.subarray(start, stop));
+      if (out) parts.push(out);
+    }
+    re.lastIndex = end;
+    n++;
+  }
+  return parts.join('\n');
+}
+
+/** N° de reçu trouvés dans un texte (ex. : MG-2026-000123, MG-2026-000123-M1). */
+export function findReceiptNumbers(text: string): string[] {
+  const found = new Set<string>();
+  for (const m of text.matchAll(/\b[A-Z][A-Z0-9]{0,7}-\d{4}-\d{4,8}(?:-M\d{1,3})?\b/g)) found.add(m[0]);
+  return [...found].slice(0, 2000);
+}
+
+/** Clé d'idempotence stable pour une vente importée : ré-importer le même PDF ne la crée pas deux fois. */
+export async function importKey(...parts: string[]): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`pdf-import|${parts.join('|')}`)));
+  h[6] = (h[6]! & 0x0f) | 0x50;
+  h[8] = (h[8]! & 0x3f) | 0x80;
+  const hex = [...h.subarray(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}

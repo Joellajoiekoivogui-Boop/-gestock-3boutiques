@@ -29,7 +29,7 @@ export default async function SalesImportPage() {
     <div>
       <PageHeader
         title="Importer un PDF de ventes"
-        description="Relisez un PDF téléchargé depuis l’historique, modifiez ses ventes ou ajoutez-en, puis téléchargez-le à jour."
+        description="Tous les PDF sont acceptés. Les ventes absentes de l’historique y sont ajoutées ; vous pouvez ensuite modifier, ajouter et télécharger le PDF à jour."
         actions={
           <Button asChild variant="outline">
             <Link href="/admin/sales">Retour à l’historique</Link>
@@ -40,6 +40,7 @@ export default async function SalesImportPage() {
         products={(products.data ?? []).map((p) => ({ id: p.id, name: p.name, price: Number(p.price), shopId: p.shop_id }))}
         payments={payments.data ?? []}
         shops={(scope.current ? [scope.current] : scope.shops).map((s) => ({ id: s.id, name: s.name }))}
+        allShops={scope.shops.map((s) => ({ id: s.id, name: s.name }))}
         currency={settings?.currency ?? 'GNF'}
         cashierName={session.profile.full_name}
       />
