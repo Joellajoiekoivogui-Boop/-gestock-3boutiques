@@ -121,6 +121,8 @@ export type SaleRow = {
   settled_payment_label: string | null;
   customer_id: string | null;
   shop_id: string;
+  /** Vente corrigée : vente d'origine (annulée) qu'elle remplace. */
+  amended_from?: string | null;
 };
 
 export type CustomerRow = {
@@ -423,6 +425,17 @@ export type Database = {
       set_product_cost: { Args: { p_product_id: string; p_cost: number | null }; Returns: undefined };
       settle_credit: { Args: { p_sale_id: string; p_payment_method: string }; Returns: Json };
       cancel_sale: { Args: { p_sale_id: string; p_reason: string }; Returns: undefined };
+      amend_sale: {
+        Args: {
+          p_sale_id: string;
+          p_items: Json;
+          p_payment_method: string;
+          p_reason: string;
+          p_idempotency_key: string;
+          p_discount_amount?: number | null;
+        };
+        Returns: Json;
+      };
       refund_sale: { Args: { p_sale_id: string; p_amount: number; p_reason: string }; Returns: Json };
       record_stock_movement: {
         Args: { p_product_id: string; p_movement_type: string; p_quantity: number; p_reason?: string | null };

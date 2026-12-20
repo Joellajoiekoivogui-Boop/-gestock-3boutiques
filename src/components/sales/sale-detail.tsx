@@ -2,7 +2,9 @@ import { Printer } from 'lucide-react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/app/page-header';
 import { SaleStatusBadge } from '@/components/app/status-badge';
+import { AmendSaleButton } from '@/components/sales/amend-sale-button';
 import { CancelSaleButton, RefundSaleButton } from '@/components/sales/sale-actions';
+import type { EditorPayment, EditorProduct } from '@/components/sales/sale-editor';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -15,15 +17,23 @@ export function SaleDetail({
   data,
   profile,
   backHref,
+  amend,
+  links,
 }: {
   data: ReceiptData;
   profile: Pick<ProfileRow, 'role' | 'permissions' | 'is_active'>;
   backHref: string;
+  /** Produits et modes de paiement pour « Modifier la vente » (administrateur). */
+  amend?: { products: EditorProduct[]; payments: EditorPayment[] };
+  /** Lien entre une vente modifiée et sa version corrigée. */
+  links?: { replacedBy?: { id: string; receipt: string } | null; amendedFrom?: { id: string; receipt: string } | null };
 }) {
   const { sale, items, refunds, settings } = data;
   const money = (v: number) => formatMoney(v, settings.currency);
   const remaining = Number(sale.total_amount) - Number(sale.refunded_amount);
   const canCancel = can(profile, 'cancel_sales') && sale.sale_status === 'completed';
+  const canAmend =
+    !!amend && profile.role === 'admin' && sale.sale_status === 'completed' && !(sale.payment_method === 'credit' && sale.paid_at);
   const canRefund =
     can(profile, 'refund_sales') && (sale.sale_status === 'completed' || sale.sale_status === 'partially_refunded') && remaining > 0;
 
@@ -39,6 +49,26 @@ export function SaleDetail({
             </Button>
             {canRefund && (
               <RefundSaleButton saleId={sale.id} receiptNumber={sale.receipt_number} remaining={remaining} currency={settings.currency} />
+            )}
+            {canAmend && amend && (
+              <AmendSaleButton
+                saleId={sale.id}
+                receiptNumber={sale.receipt_number}
+                method={sale.payment_method}
+                lines={items.map((i) => ({
+                  productId: i.product_id,
+                  name: i.product_name,
+                  quantity: i.quantity,
+                  unitPrice: Number(i.unit_price),
+                  originalPrice: Number(i.unit_price),
+                }))}
+                products={amend.products}
+                payments={
+                  // Crédit : seulement si la vente avait déjà un client.
+                  amend.payments.filter((p) => p.code !== 'credit' || !!sale.customer_id)
+                }
+                currency={settings.currency}
+              />
             )}
             {canCancel && <CancelSaleButton saleId={sale.id} receiptNumber={sale.receipt_number} />}
             <Button asChild>
@@ -135,6 +165,34 @@ export function SaleDetail({
               </dl>
             </CardContent>
           </Card>
+
+          {(links?.replacedBy || links?.amendedFrom) && (
+            <Card className="border-primary/30">
+              <CardHeader>
+                <CardTitle>{links.replacedBy ? 'Vente modifiée' : 'Vente corrigée'}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1 text-sm">
+                {links.replacedBy && (
+                  <p>
+                    Remplacée par la vente{' '}
+                    <Link className="font-medium underline" href={`${backHref}/${links.replacedBy.id}`}>
+                      {links.replacedBy.receipt}
+                    </Link>
+                  </p>
+                )}
+                {links.amendedFrom && (
+                  <p>
+                    Remplace la vente{' '}
+                    <Link className="font-medium underline" href={`${backHref}/${links.amendedFrom.id}`}>
+                      {links.amendedFrom.receipt}
+                    </Link>{' '}
+                    (annulée).
+                  </p>
+                )}
+                {sale.note && <p className="text-muted-foreground">{sale.note}</p>}
+              </CardContent>
+            </Card>
+          )}
 
           {sale.sale_status === 'cancelled' && (
             <Card className="border-destructive/30">

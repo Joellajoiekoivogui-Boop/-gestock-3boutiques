@@ -140,6 +140,27 @@ p { margin: 0; }
 .ticket { background: var(--card); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .thead { height: 64px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid var(--border); }
 .thead { gap: 8px; }
+.rpb { display: inline-flex; gap: 4px; }
+tr.off td { opacity: .55; } tr.off td b { text-decoration: line-through; }
+.dialog.edit { max-width: 640px; width: 100%; max-height: 92dvh; overflow-y: auto; text-align: left; }
+.dialog.edit h2 { text-align: center; }
+.badge.off { background: #eceef1; color: #555; }
+.edlines { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; }
+.edlines li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); }
+.edlines li:first-child { border-top: 0; } .edlines li div { min-width: 0; } .edlines li b { display: block; } .edlines small { color: var(--muted-ink); }
+.edq { display: inline-flex; align-items: center; gap: 6px; flex: none; } .edq .btn { min-height: 40px; padding: 0 10px; } .edq > b { min-width: 24px; text-align: center; }
+.edsearch { position: relative; } .edsearch input { width: 100%; min-height: 46px; border: 1px solid var(--border); border-radius: 12px; padding: 0 14px; font: inherit; }
+.edsearch ul { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: #fff; max-height: 240px; overflow: auto; }
+.edsearch button { display: flex; width: 100%; justify-content: space-between; gap: 10px; padding: 10px; border: 0; background: none; font: inherit; text-align: left; border-radius: 8px; cursor: pointer; } .edsearch button:hover { background: var(--bg, #f3f4f6); }
+.edrow { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; align-items: end; }
+.edfield { display: grid; gap: 6px; font-weight: 600; font-size: 14px; } .edfield select, .edfield textarea { min-height: 46px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; font: inherit; font-weight: 400; }
+.edtotal { display: flex; justify-content: space-between; align-items: baseline; background: var(--bg, #f3f4f6); border-radius: 12px; padding: 12px 14px; } .edtotal b { font-size: 20px; }
+.imported { margin-bottom: 16px; } .imported .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--border); }
+.imported h2 { display: flex; gap: 8px; align-items: center; font-size: 18px; }
+.implist { list-style: none; margin: 0; padding: 0; } .implist li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.implist li:first-child { border-top: 0; } .implist small { display: block; color: var(--muted-ink); } .implist .right { display: flex; align-items: center; gap: 10px; flex: none; }
+.implist li.off .art { text-decoration: line-through; }
+@media (max-width: 600px) { .edrow { grid-template-columns: 1fr; } .implist li { flex-direction: column; } }
 .thead h2 { font: 700 24px var(--serif); display: flex; align-items: baseline; gap: 8px; white-space: nowrap; min-width: 0; }
 .thead h2 small { font: 500 15px var(--sans); color: var(--muted-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .thead > span { flex: none; }
@@ -570,6 +591,8 @@ const hadCredit = (s) => creditPart(s) > 0;
 const sumDue = (rows) => rows.reduce((t, s) => t + due(s), 0);
 const payText = (s) => (s.pay === 'other' && s.parts ? s.parts.map((x) => `${PART_LABEL[x.m]} ${fmt(x.a)}`).join(' + ') : payLabel(s.pay));
 const ICONS = {
+  filedown: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>',
+  fileup: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/>',
   key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
@@ -631,8 +654,9 @@ const isToday = (s) => !s.before;
 const inShop = (x) => state.shop === 'all' || x.shop === state.shop;
 // Caissière : seulement SA boutique et SES opérations (comme dans l'application).
 const mine = (x) => state.role === 'admin' || x.by === USERS[state.role].name;
-const mySales = () => state.sales.filter(mine);
-const shopSales = () => state.sales.filter((x) => inShop(x) && mine(x));
+// Les ventes annulées (modifiées) ne comptent plus nulle part.
+const mySales = () => state.sales.filter((x) => mine(x) && !x.cancelled);
+const shopSales = () => state.sales.filter((x) => inShop(x) && mine(x) && !x.cancelled);
 const shopExpenses = () => state.expenses.filter((x) => inShop(x) && mine(x));
 const sumAmount = (rows) => rows.reduce((t, r) => t + r.amount, 0);
 const unpaid = (s) => due(s) > 0;
@@ -731,7 +755,7 @@ function noteNameDialog(print) {
   document.getElementById('note-name').focus();
 }
 function tabsDialog() {
-  const list = myTabs(), last = state.sales.find((s) => mine(s) && inShop(s));
+  const list = myTabs(), last = state.sales.find((s) => mine(s) && inShop(s) && !s.cancelled);
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="tabs-title"><div class="dialog">
     <h2 id="tabs-title" style="font-size:24px">Notes ouvertes</h2><p style="color:var(--muted-ink)">Additions pas encore payées. Ouvrez-en une pour ajouter, modifier ou encaisser.</p>
     ${list.length ? `<ul class="achlist">${list.map((t) => `<li><div><b style="font-weight:600">${esc(t.label)}</b>${state.tab && state.tab.id === t.id ? ' <small style="display:inline;color:var(--forest)">(dans le panier)</small>' : ''}<small>${t.lines.reduce((n, l) => n + l.q, 0)} article(s) · ${money(tabTotal(t))}${t.previous ? ' · complément de ' + t.previous.no : ''}${t.printed ? ' · imprimée' : ''}${state.shop === 'all' ? ' · ' + esc(shopName(t.shop)) : ''}</small></div>
@@ -1154,7 +1178,7 @@ async function onSettingsClick(d) {
 
 function popular() {
   const sold = {};
-  state.sales.forEach((s) => s.lines.forEach((l) => { sold[l.id] = (sold[l.id] || 0) + l.q; }));
+  state.sales.filter((s) => !s.cancelled).forEach((s) => s.lines.forEach((l) => { sold[l.id] = (sold[l.id] || 0) + l.q; }));
   return new Set(Object.entries(sold).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id));
 }
 const creditReady = () => !!state.pickedId || state.customer.trim().length >= 2;
@@ -1250,10 +1274,195 @@ function viewCaisse(drinks = false) {
   </div>`;
 }
 
+// ===== Ventes : modifier une vente encaissée, PDF, import d'un PDF =====
+// Modifier (administrateur) : la vente d'origine est annulée et remplacée par une
+// vente corrigée numérotée <reçu>-M1, -M2… (même heure, même caissier), stock corrigé.
+const shopSalesAll = () => state.sales.filter((x) => inShop(x) && mine(x));
+const saleStatus = (s) => s.cancelled ? (s.replacedBy ? 'Modifiée → ' + s.replacedBy : 'Annulée') : unpaid(s) ? 'À crédit' : 'Payée';
+const canAmend = (s) => isAdminRole() && !s.cancelled && !(hadCredit(s) && s.paid) && s.pay !== 'other';
+function edOpen(mode, no) {
+  const s = no && state.sales.find((x) => x.no === no);
+  state.ed = mode === 'amend'
+    ? { mode, no, shop: s.shop, lines: s.lines.map((l) => ({ ...l })), pay: s.pay, reason: '', q: '', err: '' }
+    : { mode, shop: state.shop === 'all' ? 'np1' : state.shop, lines: [], pay: 'cash', reason: '', q: '', err: '' };
+  edRender();
+}
+function edRender() {
+  const ed = state.ed; if (!ed) return;
+  const old = ed.mode === 'amend' ? state.sales.find((x) => x.no === ed.no) : null;
+  const total = ed.lines.reduce((t, l) => t + prod(l.id).price * l.q, 0);
+  const q = ed.q.trim().toLowerCase();
+  const found = q ? PRODUCTS.filter((p) => p.shop === ed.shop && p.name.toLowerCase().includes(q)).slice(0, 8) : [];
+  const pays = PAYMENTS.filter(([c]) => c === 'cash' || c === 'om' || (c === 'credit' && old && old.customerId));
+  const focus = document.activeElement && document.activeElement.id === 'ed-q' ? document.activeElement.selectionStart : null;
+  document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="ed-title"><div class="dialog edit">
+    <div><h2 id="ed-title" style="font-size:24px">${old ? 'Modifier la vente ' + old.no : 'Ajouter une vente'}</h2>
+    <p style="color:var(--muted-ink);font-size:14px">${old ? `La vente ${old.no} sera annulée et remplacée par une vente corrigée (même heure, même caissier). Le stock est corrigé et la modification reste dans l’historique.` : 'La vente est enregistrée maintenant (stock et chiffre du jour), puis ajoutée au PDF.'}</p></div>
+    ${old ? '' : `<label class="edfield">Boutique<select id="ed-shop">${SHOPS.map((x) => `<option value="${x.id}" ${x.id === ed.shop ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}
+    <ul class="edlines">${ed.lines.length ? ed.lines.map((l, i) => { const p = prod(l.id); return `<li><div><b>${esc(p.name)}</b><small>${fmt(p.price)} × ${l.q} = ${money(p.price * l.q)}</small></div>
+      <span class="edq"><button type="button" class="btn" data-edline="${i}" data-d="-1" aria-label="Retirer 1 ${esc(p.name)}">${icon('minus')}</button><b>${l.q}</b><button type="button" class="btn" data-edline="${i}" data-d="1" aria-label="Ajouter 1 ${esc(p.name)}">${icon('plus')}</button><button type="button" class="btn ghost" data-edline="${i}" data-d="x" aria-label="Supprimer ${esc(p.name)}" style="color:var(--danger,#b42318)">${icon('trash')}</button></span></li>`; }).join('') : '<li class="empty2">Aucun article : ajoutez-en ci-dessous.</li>'}</ul>
+    <div class="edsearch"><input id="ed-q" type="search" placeholder="Ajouter un article : tapez son nom…" autocomplete="off" value="${esc(ed.q)}" aria-label="Rechercher un article à ajouter">
+      ${found.length ? `<ul>${found.map((p) => `<li><button type="button" data-edadd="${p.id}"><span>${esc(p.name)}</span><small>${fmt(p.price)}</small></button></li>`).join('')}</ul>` : ''}</div>
+    <div class="edrow"><label class="edfield">Mode de paiement<select id="ed-pay">${pays.map(([c, l]) => `<option value="${c}" ${c === ed.pay ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="edtotal"><span>Nouveau total</span><b>${money(total)}</b></div></div>
+    ${old ? `<label class="edfield">Motif de la modification<textarea id="ed-reason" rows="2" placeholder="Ex. : le client a pris 2 Coca au lieu de 3">${esc(ed.reason)}</textarea></label>` : ''}
+    ${ed.err ? `<p class="err" role="alert" style="color:var(--danger,#b42318);font-weight:600">${esc(ed.err)}</p>` : ''}
+    <div class="dactions"><button type="button" class="btn" data-edclose>Retour</button><button type="button" class="btn green" data-edsave>${old ? 'Enregistrer la modification' : 'Enregistrer la vente'}</button></div>
+  </div></div>`;
+  if (focus !== null) { const i = document.getElementById('ed-q'); i.focus(); i.setSelectionRange(focus, focus); }
+}
+function edSave() {
+  const ed = state.ed, old = ed.mode === 'amend' ? state.sales.find((x) => x.no === ed.no) : null;
+  const err = (m) => { ed.err = m; edRender(); };
+  if (!ed.lines.length) return err('Gardez au moins un article.');
+  if (old && ed.reason.trim().length < 3) return err('Indiquez le motif (3 caractères minimum).');
+  for (const l of ed.lines) {
+    const p = prod(l.id); if (p.stock === null) continue;
+    const back = old ? old.lines.filter((x) => x.id === l.id).reduce((t, x) => t + x.q, 0) : 0;
+    if (l.q > p.stock + back) return err(`Stock insuffisant pour « ${p.name} » (disponible : ${p.stock + back}).`);
+  }
+  if (old) old.lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) { p.stock += l.q; addMovement(p, 'Annulation', l.q, 'Modification ' + old.no); } });
+  const lines = ed.lines.map((l) => ({ ...l }));
+  let sale;
+  if (old) {
+    const base = old.no.replace(/-M\d+$/, ''), n = Number((old.no.match(/-M(\d+)$/) || [])[1] || 0) + 1;
+    sale = { by: old.by, shop: old.shop, no: `${base}-M${n}`, time: old.time, lines, pay: ed.pay, total: lines.reduce((t, l) => t + prod(l.id).price * l.q, 0), amendedFrom: old.no, note: `Modification de ${old.no} : ${ed.reason.trim()}` };
+    if (old.before) sale.before = old.before;
+    if (ed.pay === 'credit') Object.assign(sale, { customerId: old.customerId, customer: old.customer, phone: old.phone });
+    Object.assign(old, { cancelled: true, replacedBy: sale.no, cancelReason: ed.reason.trim() });
+    state.sales.splice(state.sales.indexOf(old), 0, sale);
+  } else {
+    sale = recordSale(lines, ed.pay, state.nextNo++, null, ed.shop);
+    sale.note = 'Ajoutée depuis un PDF importé';
+  }
+  lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) { p.stock -= l.q; addMovement(p, 'Vente', -l.q, 'Vente ' + sale.no); } });
+  if (state.imported) state.imported.nos.push(sale.no);
+  state.ed = null; document.getElementById('modal').innerHTML = '';
+  state.flash = old ? `Vente modifiée : nouveau reçu ${sale.no}.` : `Vente ${sale.no} ajoutée.`;
+  render();
+}
+
+// PDF (jsPDF chargé à la demande, gardé sur l'appareil pour le mode sans internet).
+const loadScript = (src) => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('Fichier PDF introuvable')); document.head.appendChild(s); });
+async function pdfLib() {
+  if (!window.jspdf) await loadScript('demo-jspdf.min.js');
+  if (!window.jspdf.jsPDF.API.autoTable) await loadScript('demo-jspdf-autotable.min.js');
+  return window.jspdf.jsPDF;
+}
+const pdfTxt = (s) => String(s ?? '').replace(/[\u00a0\u202f]/g, ' ').replace(/→/g, '->').replace(/[’‘]/g, "'").replace(/[^\x00-\xff—–«»…]/g, '?');
+const PDF_MARK = '%MG-VENTES-DEMO-1:';
+const pdfSale = (s) => ({ ...s, lines: s.lines.map((l) => ({ id: l.id, q: l.q, name: prod(l.id)?.name, price: prod(l.id)?.price })) });
+function withData(buf, sales) {
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ kind: 'mg-ventes-demo', v: 1, sales: sales.map(pdfSale) }))));
+  const tail = new TextEncoder().encode('\n' + b64.replace(/.{1,76}/g, (m) => PDF_MARK + m + '\n'));
+  const out = new Uint8Array(buf.byteLength + tail.length); out.set(new Uint8Array(buf)); out.set(tail, buf.byteLength); return out;
+}
+function readData(buf) {
+  const text = new TextDecoder('latin1').decode(new Uint8Array(buf));
+  const b64 = [...text.matchAll(/%MG-VENTES-DEMO-1:(\S+)/g)].map((m) => m[1]).join('');
+  if (!b64) return null;
+  try { const d = JSON.parse(decodeURIComponent(escape(atob(b64)))); return d && d.kind === 'mg-ventes-demo' && Array.isArray(d.sales) ? d : null; } catch (e) { return null; }
+}
+function savePdf(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+const todayFr = () => new Date().toLocaleDateString('fr-FR');
+async function salesPdf(sales, title) {
+  const jsPDF = await pdfLib(), doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(pdfTxt(title), 14, 16);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(110);
+  doc.text(pdfTxt(`Édité le ${todayFr()} à ${nowTime()} · montants en GNF · ${sales.length} vente(s)`), 14, 22); doc.setTextColor(0);
+  const valid = sales.filter((s) => !s.cancelled);
+  doc.autoTable({
+    startY: 27, head: [['Reçu', 'Heure', 'Boutique', 'Caissier', 'Articles', 'Paiement', 'Statut', 'Total']],
+    body: sales.map((s) => [s.no, s.before || s.time, shopName(s.shop), s.by, s.lines.map((l) => `${l.q} x ${prod(l.id).name} (${fmt(prod(l.id).price)})`).join('\n'), payText(s), saleStatus(s), fmt(s.total)].map(pdfTxt)),
+    foot: [['', '', '', '', '', '', pdfTxt('Total (hors annulées)'), pdfTxt(fmt(sum(valid)))]],
+    styles: { fontSize: 8.5, cellPadding: 1.6, valign: 'top' }, headStyles: { fillColor: [17, 17, 17], textColor: 255 },
+    footStyles: { fillColor: [235, 236, 238], textColor: 0, fontStyle: 'bold' }, alternateRowStyles: { fillColor: [245, 246, 247] },
+    columnStyles: { 0: { cellWidth: 34 }, 4: { cellWidth: 82 }, 7: { halign: 'right', cellWidth: 26 } }, margin: { left: 14, right: 14 },
+    didParseCell: (c) => { const s = c.section === 'body' && sales[c.row.index]; if (s && s.cancelled) c.cell.styles.textColor = [150, 150, 150]; },
+  });
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(130); doc.text(pdfTxt(`Page ${i} / ${pages} — fichier ré-importable (Ventes > Importer un PDF)`), 14, 203); }
+  return withData(doc.output('arraybuffer'), sales);
+}
+// Reçu A4 d'une vente (aussi ré-importable).
+async function receiptPdf(s) {
+  const jsPDF = await pdfLib(), doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  if (LOGO_IMG.naturalWidth) { try { doc.addImage(LOGO_IMG, 'PNG', 85, 10, 40, 21); } catch (e) { /* logo facultatif */ } }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text('MASSAGUI FILS SARL.U', 105, 38, { align: 'center' });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+  [['Reçu n°', s.no], ['Date', `${s.before || todayFr()} ${s.time}`], ['Boutique', shopName(s.shop)], ['Caissier', s.by], ['Paiement', payText(s)], ['Statut', saleStatus(s)], ...(s.customer ? [['Client', s.customer]] : []), ...(s.note ? [['Note', s.note]] : [])]
+    .forEach(([k, v], i) => { doc.text(pdfTxt(k + ' :'), 20, 48 + i * 6); doc.text(pdfTxt(v), 60, 48 + i * 6); });
+  doc.autoTable({
+    startY: 52 + 8 * 6, head: [['Désignation', 'Qté', 'Prix unitaire', 'Total']],
+    body: s.lines.map((l) => [prod(l.id).name, l.q, fmt(prod(l.id).price), fmt(prod(l.id).price * l.q)].map(pdfTxt)),
+    foot: [['', '', 'TOTAL', pdfTxt(money(s.total))]],
+    styles: { fontSize: 10 }, headStyles: { fillColor: [17, 17, 17] }, footStyles: { fillColor: [235, 236, 238], textColor: 0, fontStyle: 'bold' },
+    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } }, margin: { left: 20, right: 20 },
+  });
+  doc.setFontSize(9); doc.setTextColor(120); doc.text(pdfTxt('Merci de votre visite !'), 105, doc.lastAutoTable.finalY + 12, { align: 'center' });
+  return withData(doc.output('arraybuffer'), [s]);
+}
+async function runPdf(fn, name) {
+  try { savePdf(await fn(), name); } catch (e) { state.flash = 'Le PDF n’a pas pu être créé : ' + e.message; render(); }
+}
+async function importPdf(file) {
+  const data = readData(await file.arrayBuffer());
+  if (!data) { state.flash = 'Ce PDF ne peut pas être importé : seuls les PDF téléchargés depuis « Mes ventes › Télécharger en PDF » (ou le PDF d’un reçu) contiennent les ventes.'; render(); return; }
+  let added = 0;
+  data.sales.forEach((x) => {
+    const local = state.sales.find((s) => s.no === x.no);
+    // Déjà sur cet appareil : on reprend seulement une annulation / modification faite ailleurs.
+    if (local) { if (x.cancelled && !local.cancelled) Object.assign(local, { cancelled: true, replacedBy: x.replacedBy, cancelReason: x.cancelReason }); return; }
+    const lines = x.lines.filter((l) => prod(l.id) && l.q > 0).map((l) => ({ id: l.id, q: l.q }));
+    if (!lines.length) return;
+    state.sales.unshift({ ...x, lines, imported: true }); added++;
+  });
+  state.imported = { name: file.name, nos: data.sales.map((x) => x.no) };
+  state.flash = `${data.sales.length} vente(s) lue(s) dans le PDF${added ? `, dont ${added} ajoutée(s) à l’historique` : ''}.`;
+  state.view = 'ventes'; render();
+}
+function importedCard() {
+  const im = state.imported; if (!im) return '';
+  const rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean);
+  return `<section class="panel imported" aria-labelledby="imp-title"><div class="head"><h2 id="imp-title">${icon('fileup')} PDF importé : ${esc(im.name)}</h2>
+    <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-edopen="new">${icon('plus')} Ajouter une vente</button><button type="button" class="btn green" data-imppdf>${icon('filedown')} Télécharger le PDF mis à jour</button><button type="button" class="btn ghost" data-impclose aria-label="Fermer l’import">${icon('x')}</button></span></div>
+    <ul class="implist">${rows.map((s) => `<li class="${s.cancelled ? 'off' : ''}"><div><b>${s.no}</b> <span class="badge${s.cancelled ? ' off' : unpaid(s) ? ' warn' : ''}">${esc(saleStatus(s))}</span><small>${s.before || s.time} · ${esc(shopName(s.shop))} · ${esc(s.by)} · ${esc(payText(s))}</small>
+      <small class="art">${s.lines.map((l) => l.q + ' × ' + esc(prod(l.id).name)).join(', ')}</small>${s.note ? `<small>${esc(s.note)}</small>` : ''}</div>
+      <div class="right"><b>${money(s.total)}</b>${canAmend(s) ? `<button type="button" class="btn" data-amend="${s.no}">${icon('pencil')} Modifier</button>` : ''}</div></li>`).join('')}</ul></section>`;
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest && e.target.closest('button'); if (!t) return;
+  const d = t.dataset;
+  if (d.amend) edOpen('amend', d.amend);
+  else if (d.edopen) edOpen('new');
+  else if ('edclose' in d) { state.ed = null; document.getElementById('modal').innerHTML = ''; }
+  else if (d.edline) { const ed = state.ed, l = ed.lines[Number(d.edline)]; if (d.d === 'x') ed.lines.splice(Number(d.edline), 1); else { l.q += Number(d.d); if (l.q <= 0) ed.lines.splice(Number(d.edline), 1); } ed.err = ''; edRender(); }
+  else if (d.edadd) { const ed = state.ed, l = ed.lines.find((x) => x.id === d.edadd); if (l) l.q++; else ed.lines.push({ id: d.edadd, q: 1 }); ed.q = ''; ed.err = ''; edRender(); }
+  else if ('edsave' in d) edSave();
+  else if ('salespdf' in d) runPdf(() => salesPdf(shopSalesAll().filter(isToday), `Ventes du ${todayFr()} — ${state.shop === 'all' ? 'toutes les boutiques' : shopName(state.shop)}`), `ventes-${new Date().toISOString().slice(0, 10)}.pdf`);
+  else if (d.salepdf) { const s = state.sales.find((x) => x.no === d.salepdf); if (s) runPdf(() => receiptPdf(s), `recu-${s.no}.pdf`); }
+  else if ('imppdf' in d) { const im = state.imported, rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean); runPdf(() => salesPdf(rows, 'Ventes (PDF importé, mis à jour)'), im.name.replace(/\.pdf$/i, '') + '-modifie.pdf'); }
+  else if ('impclose' in d) { state.imported = null; render(); }
+});
+document.addEventListener('input', (e) => {
+  if (!state.ed) return;
+  if (e.target.id === 'ed-q') { state.ed.q = e.target.value; edRender(); }
+  else if (e.target.id === 'ed-reason') { state.ed.reason = e.target.value; if (state.ed.err) { state.ed.err = ''; document.querySelector('.dialog.edit .err')?.remove(); } }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'pdf-import') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPdf(f); return; }
+  if (!state.ed) return;
+  if (e.target.id === 'ed-pay') state.ed.pay = e.target.value;
+  else if (e.target.id === 'ed-shop') { state.ed.shop = e.target.value; state.ed.lines = []; edRender(); }
+});
+
 function salesTable(limit) {
-  const rows = shopSales().filter(isToday).slice(0, limit).map((s) => `<tr><td><b style="font-weight:600">${s.no}</b>${state.shop === 'all' ? `<span class="shopname">${esc(shopName(s.shop))}</span>` : ''}<span class="sub">Aujourd’hui ${s.time} · ${esc(payText(s))}</span></td>
+  const rows = shopSalesAll().filter(isToday).slice(0, limit).map((s) => `<tr class="${s.cancelled ? 'off' : ''}"><td><b style="font-weight:600">${s.no}</b>${state.shop === 'all' ? `<span class="shopname">${esc(shopName(s.shop))}</span>` : ''}<span class="sub">Aujourd’hui ${s.time} · ${esc(payText(s))}</span></td>
     <td class="hide-sm">Aujourd’hui ${s.time}</td><td class="num hide-sm">${s.lines.reduce((n, l) => n + l.q, 0)}</td>
-    <td class="num"><b style="font-weight:600">${money(s.total)}</b></td><td class="hide-sm">${esc(payText(s))}</td><td>${unpaid(s) ? `<span class="badge warn">${s.pay === 'other' ? 'Reste ' + fmt(due(s)) : 'À crédit'}</span>` : hadCredit(s) ? '<span class="badge">Crédit réglé</span>' : '<span class="badge">Payée</span>'}</td><td class="rp"><button type="button" class="btn rprint" data-receipt="${s.no}" aria-label="Imprimer le reçu ${s.no}" title="Imprimer le reçu (58 mm)">${icon('printer')}</button></td></tr>`).join('');
+    <td class="num"><b style="font-weight:600">${money(s.total)}</b></td><td class="hide-sm">${esc(payText(s))}</td><td>${s.cancelled ? `<span class="badge off">${esc(saleStatus(s))}</span>` : unpaid(s) ? `<span class="badge warn">${s.pay === 'other' ? 'Reste ' + fmt(due(s)) : 'À crédit'}</span>` : hadCredit(s) ? '<span class="badge">Crédit réglé</span>' : '<span class="badge">Payée</span>'}</td><td class="rp"><span class="rpb">${canAmend(s) ? `<button type="button" class="btn rprint" data-amend="${s.no}" aria-label="Modifier la vente ${s.no}" title="Modifier la vente">${icon('pencil')}</button>` : ''}<button type="button" class="btn rprint" data-salepdf="${s.no}" aria-label="Reçu ${s.no} en PDF" title="Télécharger le reçu en PDF (A4)">${icon('filedown')}</button><button type="button" class="btn rprint" data-receipt="${s.no}" aria-label="Imprimer le reçu ${s.no}" title="Imprimer le reçu (58 mm)">${icon('printer')}</button></span></td></tr>`).join('');
   return `<div class="panel"><div class="twrap"><table><thead><tr><th>Reçu</th><th class="hide-sm">Date</th><th class="num hide-sm">Articles</th><th class="num">Montant</th><th class="hide-sm">Paiement</th><th>Statut</th><th class="rp"><span class="sr-only">Imprimer</span></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 const sum = (rows) => rows.reduce((s, r) => s + r.total, 0);
@@ -1284,7 +1493,8 @@ function expensesCard() {
 function viewVentes() {
   const f = dayFigures(shopSales(), shopExpenses()), cash = sum(shopSales().filter((s) => isToday(s) && s.pay === 'cash'));
   return `<div class="page">
-    <div class="phead"><div><h1>Mes ventes</h1><p>Vos ventes et leurs reçus, à réimprimer si besoin.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-settings>${icon('printer')} Réglages imprimante</button><button type="button" class="btn green" data-go="caisse">${icon('plus')} Nouvelle vente</button></div></div>
+    <div class="phead"><div><h1>Mes ventes</h1><p>Vos ventes et leurs reçus, à réimprimer si besoin.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-salespdf>${icon('filedown')} Télécharger en PDF</button>${isAdminRole() ? `<label class="btn" for="pdf-import" style="cursor:pointer">${icon('fileup')} Importer un PDF</label><input id="pdf-import" type="file" accept="application/pdf,.pdf" class="sr-only">` : ''}<button type="button" class="btn" data-settings>${icon('printer')} Réglages imprimante</button><button type="button" class="btn green" data-go="caisse">${icon('plus')} Nouvelle vente</button></div></div>
+    ${importedCard()}
     ${dayBanner(f, [['Nombre de ventes', f.n], ['Dont espèces', money(cash)]])}
     <p class="credits">Ventes du jour − crédits non payés + anciens crédits réglés − dépenses. La journée va de 7h à 7h le lendemain.</p>
     ${expensesCard()}

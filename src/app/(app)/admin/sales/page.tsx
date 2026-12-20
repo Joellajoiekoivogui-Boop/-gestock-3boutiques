@@ -1,10 +1,11 @@
-import { Download, Printer } from 'lucide-react';
+import { Download, FileUp, Printer } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CollapsibleFilters } from '@/components/app/collapsible-filters';
 import { PageHeader } from '@/components/app/page-header';
 import { Pagination, parsePage } from '@/components/app/pagination';
 import { SalesFiltersForm } from '@/components/sales/sales-filters';
+import { SalesPdfButton } from '@/components/sales/sales-pdf-button';
 import { SalesTable } from '@/components/sales/sales-table';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -57,6 +58,14 @@ export default async function SalesPage({ searchParams }: PageProps<'/admin/sale
               <Button asChild variant="outline">
                 <Link href={filters.from ? `/admin/sales/journee?jour=${filters.from}` : '/admin/sales/journee'}>
                   <Printer /> Imprimer une journée
+                </Link>
+              </Button>
+            )}
+            <SalesPdfButton query={exportParams.toString()} />
+            {isAdmin(session.profile) && (
+              <Button asChild variant="outline">
+                <Link href="/admin/sales/import">
+                  <FileUp /> Importer un PDF
                 </Link>
               </Button>
             )}

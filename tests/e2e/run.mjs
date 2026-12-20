@@ -86,7 +86,7 @@ await start('npx', ['next', 'start', '-p', '3100'], env, /Ready|started server|L
 console.log('✔ application démarrée sur http://localhost:3100');
 
 try {
-  run('node', ['tests/e2e/scenario.mjs'], { ...env, E2E_BASE_URL: 'http://localhost:3100' });
+  run('node', [process.env.E2E_SCENARIO ?? 'tests/e2e/scenario.mjs'], { ...env, E2E_BASE_URL: 'http://localhost:3100', TEST_DATABASE_URL: dbUrl.toString() });
 } catch {
   process.exit(1);
 }

@@ -20,7 +20,7 @@ export function isReceiptFormat(value: unknown): value is ReceiptFormat {
 // Polices standard des PDF (WinAnsi) : on remplace ce qui n'y figure pas.
 const WIN_ANSI_EXTRA = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
 export function pdfSafe(text: string): string {
-  return Array.from(text.replace(/[\u00a0\u202f]/g, ' '))
+  return Array.from(text.replace(/[\u00a0\u202f]/g, ' ').replace(/→/g, '->'))
     .map((ch) => (ch.charCodeAt(0) <= 0xff || WIN_ANSI_EXTRA.has(ch) ? ch : '?'))
     .join('');
 }
