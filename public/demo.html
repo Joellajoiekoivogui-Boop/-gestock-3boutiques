@@ -834,7 +834,7 @@ const PRINT_DEFAULTS = {
   qr: true,             // QR code de vérification
   qrSize: 'auto',       // auto / petit / moyen / grand
   footer: 'Merci de votre visite !',
-  feed: 10,             // avance du papier en fin de ticket (mm)
+  feed: 8,              // avance du papier en fin de ticket (mm)
   copies: 1,            // nombre d’exemplaires
   speed: 'normal',      // vitesse d’envoi Bluetooth : rapide / normal / lent
   cut: false,           // coupe automatique (si l’imprimante a un massicot)
@@ -843,6 +843,8 @@ const PRINT_DEFAULTS = {
 };
 let printSettings = (() => { try { return { ...PRINT_DEFAULTS, ...JSON.parse(localStorage.getItem('mg-demo-print-settings') || '{}') }; } catch (e) { return { ...PRINT_DEFAULTS }; } })();
 function savePrintSettings() { try { localStorage.setItem('mg-demo-print-settings', JSON.stringify(printSettings)); } catch (e) {} }
+// Une seule fois : l'ancienne avance par défaut (10 mm) passe à 8 mm.
+try { if (!localStorage.getItem('mg-demo-feed-8mm')) { localStorage.setItem('mg-demo-feed-8mm', '1'); if (printSettings.feed === 10) { printSettings.feed = 8; savePrintSettings(); } } } catch (e) {}
 const DARKNESS = { clair: 110, normal: 150, fonce: 190 };            // seuil noir/blanc
 const TEXT_SCALE = { petit: 0.85, normal: 1, grand: 1.2 };
 const SPEED = { rapide: { chunk: 180, pause: 60 }, normal: { chunk: 180, pause: 140 }, lent: { chunk: 20, pause: 300 } };
@@ -1404,7 +1406,7 @@ function viewPiscine() {
     </div></div></div>`;
 }
 async function piscineCanvas(t, S = printSettings) {
-  // Ticket MINI (≈ 2 cm imprimés) : QR + petit logo à gauche, le reste à droite. Avance du papier : 3 mm.
+  // Ticket MINI : en HAUT le petit logo + formule et horaires, puis la DATE en gros, et en BAS (à la fin) le QR. Avance du papier : 5 mm.
   const W = S.paper === 80 ? 576 : 384, M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8), k = TEXT_SCALE[S.textSize] || 1;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = 1200;
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, cv.height); g.fillStyle = '#000'; g.textBaseline = 'top';
@@ -1412,26 +1414,26 @@ async function piscineCanvas(t, S = printSettings) {
   const fit = (s, maxPx, maxW) => { let px = Math.round(maxPx * k); for (; px > 12; px -= 1) { g.font = `bold ${px}px Arial, Helvetica, sans-serif`; if (g.measureText(s).width <= maxW) break; } return px; };
   const now = new Date(), dd = now.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   let y = 2;
+  // 1. Petit logo (moitié de l'ancien : 32 points) + formule et horaires à côté
+  await logoReady(); const LH = 32, lw = LOGO_IMG.naturalWidth ? Math.round(LOGO_IMG.naturalWidth * LH / LOGO_IMG.naturalHeight) : 0;
+  if (lw) { g.imageSmoothingQuality = 'high'; g.drawImage(LOGO_IMG, M, y, lw, LH); }
+  const bx = lw ? M + lw + 6 : M, bw = W - M - bx;
+  const band = `${POOL[t.pool].label.toUpperCase()} ${POOL[t.pool].hours.replace('de ', '')}`;
+  const bpx = fit(band, 22, bw - 8), bh = Math.max(lw ? LH : 0, Math.round(bpx * 1.3));
+  g.fillRect(bx, y, bw, bh); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(band, bx + bw / 2, y + Math.round((bh - bpx) / 2)); g.fillStyle = '#000'; y += bh + 4;
+  // 2. Jour + date en gros
+  const day = `${now.toLocaleDateString('fr-FR', { weekday: 'long' }).toUpperCase()} ${dd}`;
+  const dpx = fit(day, S.paper === 80 ? 52 : 36, W - 2 * M); g.fillText(day, W / 2, y); y += Math.round(dpx * 1.12) + 4;
+  // 3. En bas : QR à gauche, détails à droite
   const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const q = makeQr(`${location.origin}/p/exemple?f=${t.pool === 'nuitee' ? 'nuitee' : 'journee'}&d=${iso}&n=${t.n}&no=${encodeURIComponent(t.no)}`), n = q.getModuleCount();
   const cell = S.paper === 80 ? 5 : 4, size = n * cell;
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(M + c * cell, y + r * cell, cell, cell);
-  // Petit logo (moitié de l'ancien : 32 points de haut) sous le QR
-  await logoReady(); let leftH = size;
-  if (LOGO_IMG.naturalWidth) { const lh = 32, lw = Math.round(LOGO_IMG.naturalWidth * lh / LOGO_IMG.naturalHeight), ly = y + size + 8; g.imageSmoothingQuality = 'high'; g.drawImage(LOGO_IMG, M + Math.round((size - lw) / 2), ly, lw, lh); leftH = ly - y + lh; }
-  const x2 = M + size + 8, w2 = W - M - x2, cx = x2 + w2 / 2; let y2 = y; g.textAlign = 'center';
-  // Formule + horaires, blanc sur noir
-  const band = `${POOL[t.pool].label.toUpperCase()} ${POOL[t.pool].hours.replace('de ', '')}`;
-  const bpx = fit(band, 22, w2 - 8), bh = Math.round(bpx * 1.3);
-  g.fillRect(x2, y2, w2, bh); g.fillStyle = '#fff'; g.fillText(band, cx, y2 + Math.round(bh * 0.14)); g.fillStyle = '#000'; y2 += bh + 3;
-  const line = (s, maxPx) => { const px = fit(s, maxPx, w2); g.fillText(s, cx, y2); y2 += Math.round(px * 1.12); };
-  line(`PISCINE · ${now.toLocaleDateString('fr-FR', { weekday: 'long' }).toUpperCase()}`, 17);
-  line(dd, S.paper === 80 ? 44 : 34);
-  line(`${money(t.price)} · ${t.pay === 'om' ? 'Orange Money' : 'Espèces'}`, 15);
-  font(14); g.fillText(`${t.no} ${t.i}/${t.n} · ${t.time}`, cx, y2, w2); y2 += Math.round(17 * k);
-  g.fillText(t.by, cx, y2, w2); y2 += Math.round(17 * k);
-  y = Math.max(y + leftH, y2) + 2;
-  y += 3 * 8;   // avance du papier : 3 mm
+  const x2 = M + size + 8, w2 = W - M - x2, cx = x2 + w2 / 2; let y2 = y + 4;
+  const ppx = fit(money(t.price), 22, w2); g.fillText(money(t.price), cx, y2); y2 += Math.round(ppx * 1.2);
+  font(15); for (const s of [t.pay === 'om' ? 'Orange Money' : 'Espèces', `${t.no} (${t.i}/${t.n})`, `PISCINE · ${t.time}`, t.by]) { g.fillText(s, cx, y2, w2); y2 += Math.round(19 * k); }
+  y = Math.max(y + size, y2) + 2;
+  y += 5 * 8;   // avance du papier : 5 mm
   const out = document.createElement('canvas'); out.width = W; out.height = y; const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, W, y); o.drawImage(cv, 0, 0); return out;
 }
 async function printPool(sale) {

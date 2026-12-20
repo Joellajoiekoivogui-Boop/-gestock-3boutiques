@@ -6,7 +6,7 @@ import type { PrintSettings } from './settings';
 import { logoReady, makeQr } from './ticket';
 
 /** Avance du papier après chaque ticket de piscine (mm). */
-export const POOL_FEED_MM = 3;
+export const POOL_FEED_MM = 5;
 
 export type PoolTicket = {
   shopName: string;
@@ -71,8 +71,37 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
     return px;
   };
 
-  // Ticket MINI (≈ 2 cm imprimés) : QR + petit logo à gauche, à droite
-  // formule + horaires, jour, DATE en gros, prix, numéro et caissier.
+  // Ticket MINI : en HAUT le petit logo + formule et horaires, puis la DATE
+  // en gros, et en BAS (à la fin) le QR avec prix, numéro et caissier à côté.
+  const logo = await logoReady();
+  const LH = 32; // moitié de l'ancien logo
+  const lw = logo ? Math.round((logo.naturalWidth * LH) / logo.naturalHeight) : 0;
+  if (logo) {
+    // Réduction lissée : plus nette qu'en « pixels » à cette petite taille.
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(logo, M, y, lw, LH);
+  }
+  // Formule + horaires, blanc sur noir, à droite du logo
+  const bx = logo ? M + lw + 6 : M;
+  const bw = W - M - bx;
+  const band = plainText(`${t.label.toUpperCase()} ${POOL_HOURS[t.kind].replace(/^de /, '')}`);
+  const bpx = fit(band, 22, bw - 8);
+  const bh = Math.max(logo ? LH : 0, Math.round(bpx * 1.3));
+  g.fillRect(bx, y, bw, bh);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center';
+  g.fillText(band, bx + bw / 2, y + Math.round((bh - bpx) / 2));
+  g.fillStyle = '#000';
+  y += bh + 4;
+
+  // Jour + date, aussi grands que la largeur le permet
+  const d = poolDateParts(t.day);
+  const day = `${d.weekday.toUpperCase()} ${d.short}`;
+  const dpx = fit(day, S.paper === 80 ? 52 : 36, W - 2 * M);
+  g.fillText(day, W / 2, y);
+  y += Math.round(dpx * 1.12) + 4;
+
+  // En bas : QR à gauche, détails à droite
   let size = 0;
   if (t.verifyUrl) {
     const q = makeQr(t.verifyUrl);
@@ -81,49 +110,21 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
     size = n * cell;
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(M + c * cell, y + r * cell, cell, cell);
   }
-  // Petit logo (moitié de l'ancien : 32 points de haut) sous le QR.
-  const logo = await logoReady();
-  const LH = 32;
-  const lw = logo ? Math.round((logo.naturalWidth * LH) / logo.naturalHeight) : 0;
-  const leftW = Math.max(size, lw);
-  let leftH = size;
-  if (logo) {
-    const ly = size ? y + size + 8 : y;
-    // Réduction lissée : plus nette qu'en « pixels » à cette petite taille.
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(logo, M + Math.round((leftW - lw) / 2), ly, lw, LH);
-    leftH = ly - y + LH;
-  }
-  const x2 = leftW ? M + leftW + 8 : M;
+  const x2 = size ? M + size + 8 : M;
   const w2 = W - M - x2;
   const cx = x2 + w2 / 2;
-  let y2 = y;
-  g.textAlign = 'center';
-  // Formule + horaires, blanc sur noir
-  const band = plainText(`${t.label.toUpperCase()} ${POOL_HOURS[t.kind].replace(/^de /, '')}`);
-  const bpx = fit(band, 22, w2 - 8);
-  const bh = Math.round(bpx * 1.3);
-  g.fillRect(x2, y2, w2, bh);
-  g.fillStyle = '#fff';
-  g.fillText(band, cx, y2 + Math.round(bh * 0.14));
-  g.fillStyle = '#000';
-  y2 += bh + 3;
-  const line = (text: string, maxPx: number) => {
-    const px = fit(plainText(text), maxPx, w2);
-    g.fillText(plainText(text), cx, y2);
-    y2 += Math.round(px * 1.12);
-  };
-  const d = poolDateParts(t.day);
-  line(`PISCINE · ${d.weekday.toUpperCase()}`, 17);
-  line(d.short, S.paper === 80 ? 44 : 34);
-  line(`${formatMoney(t.unitPrice, t.currency)} · ${t.payment}`, 15);
-  font(14);
-  g.fillText(plainText(`${t.number} ${t.index}/${t.count} · ${t.time}`), cx, y2, w2);
-  y2 += Math.round(17 * k);
-  g.fillText(plainText(t.cashier), cx, y2, w2);
-  y2 += Math.round(17 * k);
-  y = Math.max(y + leftH, y2) + 2;
-  // Avance du papier courte pour la piscine : 3 mm.
+  let y2 = y + 4;
+  const price = plainText(formatMoney(t.unitPrice, t.currency));
+  const ppx = fit(price, 22, w2);
+  g.fillText(price, cx, y2);
+  y2 += Math.round(ppx * 1.2);
+  font(15);
+  for (const text of [t.payment, `${t.number} (${t.index}/${t.count})`, `PISCINE · ${t.time}`, t.cashier]) {
+    g.fillText(plainText(text), cx, y2, w2);
+    y2 += Math.round(19 * k);
+  }
+  y = Math.max(y + size, y2) + 2;
+  // Avance du papier courte pour la piscine : 5 mm.
   y += POOL_FEED_MM * 8;
 
   const out = document.createElement('canvas');

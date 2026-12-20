@@ -50,7 +50,7 @@ export function defaultSettings(): PrintSettings {
     showCashier: true,
     qr: true,
     qrSize: 'auto',
-    feed: 10,
+    feed: 8,
     copies: 1,
     speed: 'normal',
     cut: false,
@@ -58,11 +58,22 @@ export function defaultSettings(): PrintSettings {
   };
 }
 
+const FEED_V2 = 'mg-print-feed-8mm';
+
 export function loadSettings(): PrintSettings {
   const base = defaultSettings();
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<PrintSettings>;
     const merged = { ...base, ...saved };
+    // Une seule fois : l'ancienne valeur par défaut (10 mm) passe à 8 mm.
+    // Ensuite, un 10 choisi à la main est respecté.
+    if (!localStorage.getItem(FEED_V2)) {
+      localStorage.setItem(FEED_V2, '1');
+      if (merged.feed === 10) {
+        merged.feed = 8;
+        localStorage.setItem(KEY, JSON.stringify(merged));
+      }
+    }
     // L'imprimante intégrée n'existe que dans l'application Android.
     if (merged.printer === 'zcs' && !hasAndroidPos()) merged.printer = 'page';
     return merged;
