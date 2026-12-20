@@ -160,6 +160,35 @@ await step('reçu PDF fait par un autre logiciel : reconnu, modifié, complété
   assert.deepEqual(rows, [{ product_name: 'Coca Fanta', quantity: 30 }, { product_name: 'Heineken', quantity: 1 }]);
 });
 
+await step('reçu PDF aux articles connus : mis directement dans les ventes, puis modifié', async () => {
+  const { jsPDF } = require('jspdf');
+  const doc = new jsPDF({ unit: 'mm', format: [80, 160] });
+  let y = 10;
+  const pair = (a, b) => { doc.text(a, 4, y); if (b) doc.text(b, 76, y, { align: 'right' }); y += 6; };
+  doc.setFontSize(9);
+  const p = coca.price.toLocaleString('fr-FR').replace(/\s/g, ' ');
+  pair('Nabele Plus 2'); pair('Reçu', 'MG-2026-000888'); pair('Date', '20/12/2026 20:00'); pair('Caissier', 'Mariama Sylla');
+  pair('Coca Fanta'); pair(`4 x ${p}`, (coca.price * 4).toLocaleString('fr-FR').replace(/\s/g, ' '));
+  pair('Paiement', 'Espèces');
+  const file = join(SHOTS, 'recu-connu.pdf');
+  writeFileSync(file, Buffer.from(doc.output('arraybuffer')));
+  await importFile(file);
+  await page.getByText(/1\s*ajoutée\(s\) à l’historique/).waitFor({ timeout: 20000 });
+  assert.equal(await page.getByRole('dialog').count(), 0, 'aucune fenêtre ne doit s’ouvrir');
+  const [added] = await q(`select receipt_number from public.sales where note like 'Importée d’un PDF : reçu d’origine MG-2026-000888%'`);
+  assert.ok(added, 'reçu non ajouté aux ventes');
+  await page.getByRole('link', { name: 'Voir dans l’historique des ventes' }).waitFor();
+  await page.screenshot({ path: join(SHOTS, 'import-direct.png') });
+  const row = page.locator('li').filter({ has: page.getByRole('link', { name: added.receipt_number, exact: true }) });
+  await row.getByRole('button', { name: 'Modifier / ajouter des articles' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Rechercher un article à ajouter').fill('Heine');
+  await dialog.getByRole('button', { name: /Heineken/ }).first().click();
+  await dialog.getByLabel('Motif de la modification').fill('Une Heineken en plus');
+  await dialog.getByRole('button', { name: 'Enregistrer la modification' }).click();
+  await page.getByRole('link', { name: `${added.receipt_number}-M1`, exact: true }).waitFor();
+});
+
 assert.deepEqual(errors, []);
 await browser.close();
 await db.end();

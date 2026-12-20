@@ -1333,12 +1333,14 @@ function edSave() {
   if (old) {
     const base = old.no.replace(/-M\d+$/, ''), n = Number((old.no.match(/-M(\d+)$/) || [])[1] || 0) + 1;
     sale = { by: old.by, shop: old.shop, no: `${base}-M${n}`, time: old.time, lines, pay: ed.pay, total: lines.reduce((t, l) => t + prod(l.id).price * l.q, 0), amendedFrom: old.no, note: `Modification de ${old.no} : ${ed.reason.trim()}` };
+    if (old.origin) sale.origin = old.origin;
     if (old.before) sale.before = old.before;
     if (ed.pay === 'credit') Object.assign(sale, { customerId: old.customerId, customer: old.customer, phone: old.phone });
     Object.assign(old, { cancelled: true, replacedBy: sale.no, cancelReason: ed.reason.trim() });
     state.sales.splice(state.sales.indexOf(old), 0, sale);
   } else {
     sale = recordSale(lines, ed.pay, state.nextNo++, null, ed.shop);
+    if (ed.from && ed.from.no !== 'sans n°') sale.origin = ed.from.no;
     sale.note = ed.from ? `Importée d’un PDF : reçu d’origine ${ed.from.no}${ed.from.date ? ' du ' + ed.from.date : ''}${ed.from.by ? ' (' + ed.from.by + ')' : ''}` : 'Ajoutée depuis un PDF importé';
   }
   lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) { p.stock -= l.q; addMovement(p, 'Vente', -l.q, 'Vente ' + sale.no); } });
@@ -1479,13 +1481,28 @@ async function importPdf(file) {
     try { const rows = await receiptRows(buf); r = MGReceipt.parseReceiptText(rows, SHOPS.map((x) => x.name)); } catch (e) { r = null; }
     if (r && r.lines.length) {
       const total = r.total !== null ? r.total : r.lines.reduce((n, l) => n + l.quantity * l.unitPrice, 0);
-      const local = r.receipt && state.sales.find((x) => x.no === r.receipt && x.total === total);
+      const local = r.receipt && (state.sales.find((x) => !x.cancelled && x.origin === r.receipt) || state.sales.find((x) => x.no === r.receipt && x.total === total));
       if (local) { list = [local]; source = 'receipt'; }
       else {
-        // Pas dans l'historique : on l'ouvre pour le vérifier, le modifier et le compléter avant de l'enregistrer.
         if (state.imported && state.imported.url) URL.revokeObjectURL(state.imported.url);
+        const shop = (SHOPS.find((x) => normTxt(x.name) === normTxt(r.shopName)) || {}).id || (state.shop === 'all' ? 'np1' : state.shop);
+        const m = edLinesFrom({ lines: r.lines }, shop);
+        const short = m.lines.find((l) => { const p = prod(l.id); return p.stock !== null && l.q > p.stock; });
+        if (!m.unknown.length && !short && m.lines.length) {
+          // Tous les articles sont connus : le reçu va directement dans les ventes (bouton ✎ pour le modifier).
+          const sale = recordSale(m.lines.map((l) => ({ ...l })), /orange/i.test(r.paymentLabel || '') ? 'om' : 'cash', state.nextNo++, null, shop);
+          sale.origin = r.receipt || null;
+          sale.note = `Importée d’un PDF : reçu d’origine ${r.receipt || 'sans n°'}${r.dateText ? ' du ' + r.dateText : ''}${r.cashier ? ' (' + r.cashier + ')' : ''}`;
+          sale.lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) { p.stock -= l.q; addMovement(p, 'Vente', -l.q, 'Vente ' + sale.no); } });
+          state.imported = { name: file.name, nos: [sale.no], rep: { source: 'receipt', read: 1, added: [sale.no], present: 0, skipped: [] }, url: null };
+          state.flash = `Reçu ajouté aux ventes${sale.no === r.receipt ? '' : ' (n° ' + sale.no + ')'}. Touchez « Modifier » pour le changer.`;
+          state.view = 'ventes'; render();
+          const row = document.querySelector(`.imported [data-amend="${sale.no}"]`); if (row) row.closest('li').scrollIntoView({ block: 'center' });
+          return;
+        }
+        // Article inconnu ou stock insuffisant : on l'ouvre pour le compléter avant de l'enregistrer.
         state.imported = { name: file.name, nos: [], rep: { source: 'receipt', read: 1, added: [], present: 0, skipped: [] }, url: null };
-        state.flash = `Reçu ${r.receipt || ''} reconnu : ${r.lines.length} article(s).`;
+        state.flash = `Reçu ${r.receipt || ''} reconnu : complétez-le pour l’enregistrer.`;
         state.view = 'ventes'; render(); edOpenFrom(r); return;
       }
     }

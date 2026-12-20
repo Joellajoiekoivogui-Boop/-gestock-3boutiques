@@ -282,10 +282,11 @@ export function SalesImport({
         setPreview(URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' })));
       }
       r.read = data.sales.length;
-      // Reçu lu dans le texte : on le fait vérifier (et compléter) avant de l'enregistrer.
+      if (r.source === 'receipt' && data.sales[0]!.id) r.present = 1;
+      // Les ventes absentes (reçu lu dans le texte compris) vont directement dans les ventes.
+      data = await addMissing(data, r);
+      // Reçu qui n'a pas pu être enregistré tel quel (article inconnu, stock…) : on l'ouvre pour le compléter.
       const review = r.source === 'receipt' && !data.sales[0]!.id ? data.sales[0]! : null;
-      if (r.source === 'receipt' && !review) r.present = 1;
-      if (!review) data = await addMissing(data, r);
       setFileName(file.name);
       setPayload(data);
       setReport(r);
@@ -294,7 +295,8 @@ export function SalesImport({
         setAddShop(shopOf(review)?.id ?? allShops[0]?.id ?? '');
         setCompleting(0);
       }
-      if (review) toast.success(`Reçu ${review.receipt} reconnu : ${review.lines.length} article(s).`);
+      if (review) toast.message(`Reçu ${review.receipt} reconnu : complétez-le pour l’enregistrer.`);
+      else if (r.source === 'receipt' && r.added.length) toast.success(`Reçu ajouté aux ventes : ${r.added[0]}. « Modifier » pour le changer.`);
       else if (r.added.length) toast.success(`${r.added.length} vente(s) ajoutée(s) à l’historique.`);
       else if (r.source !== 'none') toast.success(`${r.read} vente(s) lue(s) dans le PDF.`);
     } catch {
@@ -375,13 +377,20 @@ export function SalesImport({
                 ? 'Aucune vente lisible dans ce PDF.'
                 : `${report.read} vente(s) lue(s) dans le PDF${report.source === 'demo' ? ' (PDF de la démo)' : report.source === 'receipt' ? ' (reçu lu dans le texte du PDF)' : report.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}.`}
             </p>
-            {report.source === 'receipt' && !report.present && (
+            {report.source === 'receipt' && !report.present && !report.added.length && (
               <p className="text-muted-foreground">
-                Ce reçu n’est pas dans l’historique. Vérifiez-le, modifiez les quantités ou ajoutez des articles avec « Modifier,
-                compléter et enregistrer » : il est enregistré seulement quand vous validez.
+                Ce reçu n’a pas pu être mis directement dans les ventes (voir ci-dessous). Complétez-le avec « Modifier, compléter
+                et enregistrer ».
               </p>
             )}
-            {report.source !== 'none' && !(report.source === 'receipt' && !report.present) && (
+            {report.added.length > 0 && (
+              <p>
+                <Link href="/admin/sales" className="font-semibold underline underline-offset-2">
+                  Voir dans l’historique des ventes
+                </Link>
+              </p>
+            )}
+            {report.source !== 'none' && (
               <ul className="grid gap-1">
                 <li>
                   <b>{report.added.length}</b> ajoutée(s) à l’historique{report.added.length ? ` : ${report.added.join(', ')}` : ''}
