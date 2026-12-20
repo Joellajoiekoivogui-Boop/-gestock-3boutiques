@@ -6,7 +6,7 @@ import type { PrintSettings } from './settings';
 import { logoReady, makeQr } from './ticket';
 
 /** Avance du papier après chaque ticket de piscine (mm). */
-export const POOL_FEED_MM = 5;
+export const POOL_FEED_MM = 6;
 
 export type PoolTicket = {
   shopName: string;
