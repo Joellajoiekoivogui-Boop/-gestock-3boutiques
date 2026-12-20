@@ -4,6 +4,8 @@ import {
   Banknote,
   Check,
   CheckCircle2,
+  ClipboardList,
+  FilePlus2,
   LayoutGrid,
   Landmark,
   Loader2,
@@ -23,7 +25,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/app/empty-state';
 import { CART_COUNT_EVENT, CART_OPEN_EVENT } from '@/components/app/app-shell';
@@ -42,6 +44,7 @@ import { addToCart, cartTotals, removeFromCart, setQuantity, type CartLine } fro
 import type { CreateSaleResult } from '@/lib/database.types';
 import { formatAmount, formatDateTime, formatMoney } from '@/lib/format';
 import { enqueue, pendingQuantities, provisionalNumber, saveLastTicket } from '@/lib/offline/queue';
+import { readTabs, removeTab, saleNoteFor, saveTab, TABS_EVENT, tabTotal, ticketLines, type OpenTab, type PreviousSale } from '@/lib/open-tabs';
 import { useLastTicket, useQueue } from '@/components/app/offline-sync';
 import { printErrorMessage, printTicket } from '@/lib/thermal/printers';
 import { loadSettings } from '@/lib/thermal/settings';
@@ -103,6 +106,31 @@ function cashSuggestions(total: number) {
   return [...values].sort((a, b) => a - b).slice(0, 4);
 }
 
+// Notes ouvertes de ce caissier, tenues à jour (autre onglet compris).
+function subscribeTabs(cb: () => void) {
+  window.addEventListener(TABS_EVENT, cb);
+  window.addEventListener('storage', cb);
+  return () => {
+    window.removeEventListener(TABS_EVENT, cb);
+    window.removeEventListener('storage', cb);
+  };
+}
+const tabsRaw = () => {
+  try {
+    return localStorage.getItem('mg-open-tabs') ?? '[]';
+  } catch {
+    return '[]';
+  }
+};
+function useTabs(userId: string): OpenTab[] {
+  const raw = useSyncExternalStore(subscribeTabs, tabsRaw, () => '[]');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => readTabs(userId), [raw, userId]);
+}
+
+/** Note en cours dans le panier : addition ouverte, ou complément d'une vente payée. */
+type ActiveTab = { id: string; label: string; previous: PreviousSale | null };
+
 export function PosTerminal({
   products: serverProducts,
   categories,
@@ -131,6 +159,11 @@ export function PosTerminal({
   const [offlineSale, setOfflineSale] = useState<OfflineSale | null>(null);
   const [successTicket, setSuccessTicket] = useState<TicketData | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [tab, setTab] = useState<ActiveTab | null>(null);
+  const [tabsOpen, setTabsOpen] = useState(false);
+  const [askNote, setAskNote] = useState<null | { print: boolean }>(null);
+  const [noteLabel, setNoteLabel] = useState('');
+  const tabs = useTabs(userId);
   const [pending, startTransition] = useTransition();
   // Clé d'idempotence : identique tant que le panier ne change pas, pour qu'un
   // nouvel essai après une coupure réseau ne crée jamais de seconde vente.
@@ -181,6 +214,13 @@ export function PosTerminal({
       thanks: (!!success || !!offlineSale) && lines.length === 0,
     });
   }, [lines, totals.itemCount, totals.subtotal, totals.discount, totals.total, currency, success, offlineSale]);
+
+  // Note ouverte : chaque modification du panier y est gardée aussitôt.
+  useEffect(() => {
+    if (!tab || lines.length === 0) return;
+    const old = readTabs().find((t) => t.id === tab.id);
+    saveTab({ id: tab.id, label: tab.label, lines, userId, printedAt: old?.printedAt ?? null, previous: tab.previous });
+  }, [tab, lines, userId]);
 
   // Toute modification du panier invalide la clé précédente.
   useEffect(() => {
@@ -257,6 +297,7 @@ export function PosTerminal({
   });
 
   function resetSale() {
+    setTab(null);
     setLines([]);
     setDiscountInput('');
     setReceived('');
@@ -286,7 +327,7 @@ export function PosTerminal({
       paymentMethod,
       discount: totals.discount,
       idempotencyKey,
-      note: undefined,
+      note: saleNoteFor(tab),
       customerName: paymentMethod === 'credit' ? customerName.trim() : undefined,
       customerPhone: paymentMethod === 'credit' ? customerPhone.trim() : undefined,
       customerId: paymentMethod === 'credit' ? customerId : undefined,
@@ -305,6 +346,7 @@ export function PosTerminal({
         }
         setCartOpen(false);
         const t = { ...buildTicket(input, result.data.receipt_number, result.data.sale_id, 'Payé'), total: Number(result.data.total_amount) };
+        if (tab) removeTab(tab.id);
         setSuccessTicket(t);
         saveLastTicket(t);
         setSuccess(result.data);
@@ -340,6 +382,7 @@ export function PosTerminal({
       footer: receipt.footer,
       currency,
       verifyUrl: verifyUrlFor(verifyKey),
+      previous: tab?.previous ?? null,
     };
   }
 
@@ -357,6 +400,7 @@ export function PosTerminal({
       info: { total: totals.total, count: totals.itemCount, number },
     });
     saveLastTicket(ticket);
+    if (tab) removeTab(tab.id);
     setCartOpen(false);
     setOfflineSale({ key, number, total: totals.total, ticket });
     resetSale();
@@ -377,6 +421,91 @@ export function PosTerminal({
     } finally {
       setPrinting(false);
     }
+  }
+
+  // ───────── Notes ouvertes (additions) et compléments ─────────
+  function noteTicket(label: string, rows: CartLine[], previous: PreviousSale | null): TicketData {
+    const sub = rows.reduce((n, l) => n + l.unitPrice * l.quantity, 0);
+    return {
+      name: receipt.name,
+      tagline: receipt.tagline,
+      receiptNumber: label,
+      date: formatDateTime(new Date().toISOString(), receipt.timezone),
+      shopName: receipt.shopName,
+      cashierName: receipt.cashierName,
+      lines: ticketLines(rows),
+      subtotal: sub,
+      discount: 0,
+      total: sub,
+      refunded: 0,
+      paymentLabel: '',
+      customerName: null,
+      status: 'Non payée',
+      footer: null,
+      currency,
+      verifyUrl: null,
+      isNote: true,
+      previous,
+    };
+  }
+
+  /** Garde le panier en note (et l'imprime si demandé), puis libère la caisse. */
+  function keepNote(print: boolean, label = tab?.label) {
+    if (!lines.length) return;
+    if (!label) {
+      setNoteLabel('');
+      setAskNote({ print });
+      return;
+    }
+    const id = tab?.id ?? newKey();
+    const previous = tab?.previous ?? null;
+    saveTab({ id, label, lines, userId, printedAt: print ? new Date().toISOString() : (readTabs().find((t) => t.id === id)?.printedAt ?? null), previous });
+    if (print) void printLocal(noteTicket(label, lines, previous));
+    toast.success(print ? `Note « ${label} » imprimée et gardée.` : `Note « ${label} » gardée.`);
+    setAskNote(null);
+    setCartOpen(false);
+    resetSale();
+  }
+
+  function openTab(t: OpenTab) {
+    if (lines.length && tab?.id !== t.id) {
+      if (!tab) {
+        toast.error('Encaissez, gardez en note ou videz d’abord le panier en cours.');
+        return;
+      }
+      // Le panier en cours est déjà une note : elle est gardée (sauvegarde automatique).
+    }
+    setLines(t.lines);
+    setTab({ id: t.id, label: t.label, previous: t.previous });
+    setTabsOpen(false);
+    // Le tiroir du panier n'existe que sur petit écran.
+    if (!window.matchMedia('(min-width: 1024px)').matches) setCartOpen(true);
+  }
+
+  function deleteTab(t: OpenTab) {
+    if (!window.confirm(`Supprimer la note « ${t.label} » (${money(tabTotal(t))}) ?`)) return;
+    removeTab(t.id);
+    if (tab?.id === t.id) resetSale();
+  }
+
+  /** Vente déjà payée : on ajoute des articles, seules les nouvelles lignes seront encaissées. */
+  function continueSale(t: TicketData | null | undefined) {
+    if (!t || t.isNote) return;
+    if (lines.length && !tab) {
+      toast.error('Encaissez, gardez en note ou videz d’abord le panier en cours.');
+      return;
+    }
+    const previous: PreviousSale = {
+      receiptNumber: t.receiptNumber,
+      lines: t.previous ? [...t.previous.lines, ...t.lines] : t.lines,
+      total: (t.previous?.total ?? 0) + t.total,
+    };
+    setSuccess(null);
+    setOfflineSale(null);
+    setTabsOpen(false);
+    resetSale();
+    setTab({ id: newKey(), label: `Suite ${t.receiptNumber}`, previous });
+    toast.success(`Ajoutez les articles : ils seront encaissés en complément du reçu ${t.receiptNumber}.`);
   }
 
   // Vente en ligne : reçu complet du serveur si l'imprimante est « page » et
@@ -426,9 +555,40 @@ export function PosTerminal({
       }}
       onQuantity={(id, q) => setLines((current) => setQuantity(current, id, q))}
       onRemove={(id) => setLines((current) => removeFromCart(current, id))}
-      onClear={() => setLines([])}
+      onClear={() => {
+        if (tab && !window.confirm(`Supprimer la note « ${tab.label} » ?`)) return;
+        if (tab) removeTab(tab.id);
+        resetSale();
+      }}
       onCheckout={checkout}
       pending={pending}
+      title={
+        tab ? (
+          <span className="block truncate text-sm font-semibold text-primary">
+            {tab.previous ? `Complément du reçu ${tab.previous.receiptNumber}` : `Note : ${tab.label}`}
+          </span>
+        ) : null
+      }
+      beforeCheckout={
+        <>
+          {tab?.previous && (
+            <p className="rounded-xl bg-muted px-3 py-2 text-sm">
+              Déjà payé : <strong>{money(tab.previous.total)}</strong> ({tab.previous.receiptNumber}). Seuls les articles ci-dessus sont
+              encaissés ; le ticket reprendra tout.
+            </p>
+          )}
+          {lines.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" size="lg" onClick={() => keepNote(false)} disabled={pending}>
+                <ClipboardList aria-hidden /> Garder en note
+              </Button>
+              <Button variant="outline" size="lg" onClick={() => keepNote(true)} disabled={pending || printing}>
+                <Printer aria-hidden /> Imprimer la note
+              </Button>
+            </div>
+          )}
+        </>
+      }
     />
   );
 
@@ -485,6 +645,18 @@ export function PosTerminal({
             </div>
             <CameraScanButton className="no-print shrink-0" onCode={(code) => !scan(code) && toast.error(`Code-barres inconnu : ${code}`)} />
             <CustomerDisplayButton className="no-print shrink-0" />
+            <Button
+              variant={tabs.length ? 'dark' : 'outline'}
+              size="lg"
+              className="no-print shrink-0"
+              onClick={() => setTabsOpen(true)}
+              aria-label={`Notes ouvertes (${tabs.length})`}
+              title="Notes ouvertes (additions) et compléments"
+            >
+              <ClipboardList aria-hidden />
+              <span className="hidden sm:inline">Notes</span>
+              {tabs.length > 0 && <Badge variant="secondary">{tabs.length}</Badge>}
+            </Button>
             {lastTicket && (
               <Button
                 variant="outline"
@@ -663,6 +835,9 @@ export function PosTerminal({
             <Button variant="outline" size="lg" onClick={() => setSuccess(null)}>
               <Plus aria-hidden /> Nouvelle vente
             </Button>
+            <Button variant="outline" size="lg" className="col-span-2" onClick={() => continueSale(successTicket)}>
+              <FilePlus2 aria-hidden /> Ajouter des articles à ce reçu
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -681,10 +856,95 @@ export function PosTerminal({
             <Button size="xl" className="col-span-2" autoFocus onClick={() => printLocal(offlineSale?.ticket)} disabled={printing}>
               {printing ? <Loader2 className="animate-spin" aria-hidden /> : <Printer aria-hidden />} Imprimer le ticket
             </Button>
-            <Button variant="outline" size="lg" className="col-span-2" onClick={() => setOfflineSale(null)}>
+            <Button variant="outline" size="lg" onClick={() => setOfflineSale(null)}>
               <Plus aria-hidden /> Nouvelle vente
             </Button>
+            <Button variant="outline" size="lg" onClick={() => continueSale(offlineSale?.ticket)}>
+              <FilePlus2 aria-hidden /> Ajouter
+            </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Notes ouvertes */}
+      <Dialog open={tabsOpen} onOpenChange={setTabsOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-2xl">Notes ouvertes</DialogTitle>
+            <DialogDescription>
+              Additions pas encore payées, gardées sur cet appareil (même sans internet). Ouvrez-en une pour ajouter, modifier ou encaisser.
+            </DialogDescription>
+          </DialogHeader>
+          {tabs.length === 0 ? (
+            <p className="rounded-xl bg-muted px-4 py-6 text-center text-muted-foreground">
+              Aucune note. Dans le panier, touchez « Garder en note » ou « Imprimer la note ».
+            </p>
+          ) : (
+            <ul className="max-h-[50vh] divide-y overflow-y-auto rounded-xl border">
+              {[...tabs]
+                .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+                .map((t) => (
+                  <li key={t.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">
+                        {t.label}
+                        {tab?.id === t.id && <span className="ml-2 text-xs font-medium text-primary">(dans le panier)</span>}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {t.lines.reduce((n, l) => n + l.quantity, 0)} article(s) · <strong className="text-foreground">{money(tabTotal(t))}</strong>
+                        {t.previous ? ` · complément de ${t.previous.receiptNumber}` : ''}
+                        {t.printedAt ? ' · imprimée' : ''}
+                      </p>
+                    </div>
+                    <Button size="sm" onClick={() => openTab(t)}>
+                      Ouvrir
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => printLocal(noteTicket(t.label, t.lines, t.previous))} aria-label={`Imprimer la note ${t.label}`}>
+                      <Printer aria-hidden />
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => deleteTab(t)} aria-label={`Supprimer la note ${t.label}`}>
+                      <Trash2 aria-hidden />
+                    </Button>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {lastTicket && !lastTicket.isNote && (
+            <Button variant="outline" size="lg" onClick={() => continueSale(lastTicket)}>
+              <FilePlus2 aria-hidden /> Ajouter des articles au dernier reçu ({lastTicket.receiptNumber})
+            </Button>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Nom de la note */}
+      <Dialog open={!!askNote} onOpenChange={(open) => !open && setAskNote(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-2xl">Nom de la note</DialogTitle>
+            <DialogDescription>Table, nom du client… pour la retrouver quand il recommande ou paie.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const label = noteLabel.trim();
+              if (label.length < 1) return;
+              keepNote(askNote?.print ?? false, label.slice(0, 60));
+            }}
+          >
+            <Input autoFocus value={noteLabel} onChange={(e) => setNoteLabel(e.target.value)} placeholder="Ex. Table 3" maxLength={60} aria-label="Nom de la note" />
+            <div className="flex flex-wrap gap-2">
+              {['Table 1', 'Table 2', 'Table 3', 'Table 4', 'Bar', 'Terrasse'].map((x) => (
+                <Button key={x} type="button" variant="outline" size="sm" onClick={() => keepNote(askNote?.print ?? false, x)}>
+                  {x}
+                </Button>
+              ))}
+            </div>
+            <Button type="submit" size="lg" disabled={!noteLabel.trim()}>
+              {askNote?.print ? <Printer aria-hidden /> : <ClipboardList aria-hidden />} {askNote?.print ? 'Imprimer et garder' : 'Garder la note'}
+            </Button>
+          </form>
         </DialogContent>
       </Dialog>
     </div>
@@ -766,6 +1026,8 @@ function TicketPanel({
   onClear,
   onCheckout,
   pending,
+  title,
+  beforeCheckout,
 }: {
   lines: CartLine[];
   money: (value: number) => string;
@@ -792,6 +1054,8 @@ function TicketPanel({
   onClear: () => void;
   onCheckout: () => void;
   pending: boolean;
+  title?: ReactNode;
+  beforeCheckout?: ReactNode;
 }) {
   const [showDiscount, setShowDiscount] = useState(false);
   const discountShown = canDiscount && (showDiscount || discountInput !== '');
@@ -817,13 +1081,16 @@ function TicketPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-16 shrink-0 items-center justify-between border-b px-5">
-        <h2 className="flex items-baseline gap-2 font-serif text-2xl font-bold whitespace-nowrap">
-          Commande
-          <span className="font-sans text-base font-medium text-muted-foreground">
-            {totals.itemCount} article{totals.itemCount > 1 ? 's' : ''}
-          </span>
-        </h2>
+      <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b px-5">
+        <div className="min-w-0">
+          <h2 className="flex items-baseline gap-2 font-serif text-2xl font-bold whitespace-nowrap">
+            Commande
+            <span className="font-sans text-base font-medium text-muted-foreground">
+              {totals.itemCount} article{totals.itemCount > 1 ? 's' : ''}
+            </span>
+          </h2>
+          {title}
+        </div>
         {lines.length > 0 && (
           <Button variant="ghost" onClick={onClear} className="mr-8 text-muted-foreground lg:mr-0">
             <Trash2 aria-hidden /> Vider
@@ -1088,6 +1355,7 @@ function TicketPanel({
           </div>
         )}
 
+        {beforeCheckout}
         <Button
           size="xl"
           className="h-16 w-full justify-between px-5 text-xl"

@@ -139,8 +139,11 @@ p { margin: 0; }
 
 .ticket { background: var(--card); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 .thead { height: 64px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid var(--border); }
-.thead h2 { font: 700 24px var(--serif); display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
-.thead h2 small { font: 500 15px var(--sans); color: var(--muted-ink); }
+.thead { gap: 8px; }
+.thead h2 { font: 700 24px var(--serif); display: flex; align-items: baseline; gap: 8px; white-space: nowrap; min-width: 0; }
+.thead h2 small { font: 500 15px var(--sans); color: var(--muted-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.thead > span { flex: none; }
+.thead:has([data-empty]) [data-display] .lbl { display: none; }
 .lines { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
 .line { padding: 10px 20px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -152,6 +155,11 @@ p { margin: 0; }
 .step button:hover:not(:disabled) { border-color: var(--forest); }
 .step button:disabled { opacity: 0.4; }
 .step span { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--input); border-radius: 999px; font-weight: 700; font-size: 17px; }
+@media (max-width: 767px) { .searchrow .btn.keep { display: inline-flex; padding: 0 14px; } .searchrow .btn.keep .kl { display: none; } }
+.notebtns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.notebtns .btn { min-width: 0; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabstrip { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 20px; background: var(--forest-soft); color: var(--forest); font-weight: 700; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabstrip svg { width: 18px; height: 18px; }
 .tfoot { flex: none; border-top: 1px solid var(--border); padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 12px; }
 .total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .total span { font: 700 24px var(--serif); }
@@ -606,7 +614,7 @@ const ICONS = {
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 const PAY_ICON = { cash: 'cash', om: 'phone', credit: 'note', other: 'wallet' };
 
-const state = { role: 'admin', adminShop: 'all', movements: [], flash: '', stockErr: '', shop: 'all', expenses: [], expErr: {}, view: 'caisse', cat: 'all', search: '', cart: [], pay: 'cash', received: '', customer: '', phone: '', pickedId: null, cartOpen: false, sales: [], nextNo: 22, customers: [], dossier: null, q: '' };
+const state = { tabs: [], tab: null, role: 'admin', adminShop: 'all', movements: [], flash: '', stockErr: '', shop: 'all', expenses: [], expErr: {}, view: 'caisse', cat: 'all', search: '', cart: [], pay: 'cash', received: '', customer: '', phone: '', pickedId: null, cartOpen: false, sales: [], nextNo: 22, customers: [], dossier: null, q: '' };
 // Dossiers clients à crédit : un par personne, retrouvé par son numéro de téléphone.
 const phoneKey = (v) => (v || '').replace(/\D/g, '').slice(-9);
 const customer = (id) => state.customers.find((c) => c.id === id);
@@ -682,6 +690,7 @@ function checkout() {
   const lines = state.cart.map((l) => ({ ...l }));
   lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) p.stock -= l.q; });
   const sale = recordSale(lines, state.pay, state.nextNo++, null, state.shop);
+  if (state.tab) { sale.previous = state.tab.previous; sale.note = state.tab.previous ? 'Complément du reçu ' + state.tab.previous.no : 'Addition : ' + state.tab.label; state.tabs = state.tabs.filter((t) => t.id !== state.tab.id); state.tab = null; }
   if (state.pay === 'other') { const a = splitAmount(); sale.parts = [{ m: 'cash', a }, { m: state.splitRest === 'credit' ? 'credit' : 'om', a: sale.total - a }]; }
   lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) addMovement(p, 'Vente', -l.q, 'Vente ' + sale.no); });
   if (hadCredit(sale)) {
@@ -693,6 +702,62 @@ function checkout() {
   if (printSettings.autoPrint) printReceipt(sale.no);
 }
 
+// ───────── Notes ouvertes (additions) et compléments ─────────
+// Addition ouverte : on garde le panier sous un nom (Table 3…), on peut imprimer
+// la note, la rouvrir, la compléter ou la modifier, puis l'encaisser une fois.
+// Complément : on rouvre un reçu payé ; seules les nouvelles lignes sont encaissées.
+const tabTotal = (t) => t.lines.reduce((n, l) => n + prod(l.id).price * l.q, 0);
+const noteSale = (t) => ({ isNote: true, no: t.label, lines: t.lines, total: tabTotal(t), shop: t.shop, by: USERS[state.role].name, time: nowTime(), previous: t.previous, pay: 'cash' });
+const myTabs = () => state.tabs.filter((t) => t.by === USERS[state.role].name && (state.shop === 'all' || t.shop === state.shop));
+function keepNote(print, label) {
+  if (!state.cart.length) return;
+  label = label || (state.tab && state.tab.label);
+  if (!label) { noteNameDialog(print); return; }
+  let t = state.tab && state.tabs.find((x) => x.id === state.tab.id);
+  if (!t) { t = { id: 't' + Date.now(), label, shop: state.shop, by: USERS[state.role].name, previous: state.tab ? state.tab.previous : null, printed: false }; state.tabs.push(t); }
+  t.label = label; t.lines = state.cart.map((l) => ({ ...l })); if (print) t.printed = true;
+  state.cart = []; state.tab = null; state.cartOpen = false; state.received = '';
+  document.getElementById('modal').innerHTML = '';
+  state.flash = print ? `Note « ${label} » imprimée et gardée.` : `Note « ${label} » gardée.`;
+  render(); if (print) printWith(noteSale(t));
+}
+function noteNameDialog(print) {
+  document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="nn-title"><div class="dialog">
+    <h2 id="nn-title" style="font-size:24px">Nom de la note</h2><p style="color:var(--muted-ink)">Table, nom du client… pour la retrouver quand il recommande ou paie.</p>
+    <form id="note-form" data-print="${print ? 1 : ''}" style="display:grid;gap:10px"><input id="note-name" type="text" maxlength="60" placeholder="Ex. Table 3" autocomplete="off" style="min-height:48px;border:1px solid var(--input);border-radius:12px;padding:0 12px;font-size:16px">
+    <div style="display:flex;flex-wrap:wrap;gap:6px">${['Table 1', 'Table 2', 'Table 3', 'Table 4', 'Bar', 'Terrasse'].map((x) => `<button type="button" class="btn" data-notename="${x}" data-print="${print ? 1 : ''}">${x}</button>`).join('')}</div>
+    <button type="submit" class="btn green">${icon(print ? 'printer' : 'note')} ${print ? 'Imprimer et garder' : 'Garder la note'}</button>
+    <button type="button" class="btn ghost" data-close>Annuler</button></form></div></div>`;
+  document.getElementById('note-name').focus();
+}
+function tabsDialog() {
+  const list = myTabs(), last = state.sales.find((s) => mine(s) && inShop(s));
+  document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="tabs-title"><div class="dialog">
+    <h2 id="tabs-title" style="font-size:24px">Notes ouvertes</h2><p style="color:var(--muted-ink)">Additions pas encore payées. Ouvrez-en une pour ajouter, modifier ou encaisser.</p>
+    ${list.length ? `<ul class="achlist">${list.map((t) => `<li><div><b style="font-weight:600">${esc(t.label)}</b>${state.tab && state.tab.id === t.id ? ' <small style="display:inline;color:var(--forest)">(dans le panier)</small>' : ''}<small>${t.lines.reduce((n, l) => n + l.q, 0)} article(s) · ${money(tabTotal(t))}${t.previous ? ' · complément de ' + t.previous.no : ''}${t.printed ? ' · imprimée' : ''}${state.shop === 'all' ? ' · ' + esc(shopName(t.shop)) : ''}</small></div>
+      <span style="display:flex;gap:6px"><button type="button" class="btn green" data-tabopen="${t.id}">Ouvrir</button><button type="button" class="btn" data-tabprint="${t.id}" aria-label="Imprimer la note ${esc(t.label)}">${icon('printer')}</button><button type="button" class="btn ghost" data-tabdel="${t.id}" aria-label="Supprimer la note ${esc(t.label)}">${icon('trash')}</button></span></li>`).join('')}</ul>`
+      : '<p class="empty2">Aucune note. Dans le panier, touchez « Garder en note » ou « Imprimer la note ».</p>'}
+    ${last ? `<button type="button" class="btn" data-continue="${last.no}">${icon('plus')} Ajouter des articles au dernier reçu (${last.no})</button>` : ''}
+    <button type="button" class="btn ghost" data-close>Fermer</button></div></div>`;
+}
+function openTab(id) {
+  const t = state.tabs.find((x) => x.id === id); if (!t) return;
+  if (state.cart.length && !(state.tab && state.tabs.some((x) => x.id === state.tab.id))) { alert('Encaissez, gardez en note ou videz d’abord le panier en cours.'); return; }
+  if (state.shop !== t.shop) state.shop = t.shop;
+  state.cart = t.lines.map((l) => ({ ...l })); state.tab = { id: t.id, label: t.label, previous: t.previous };
+  document.getElementById('modal').innerHTML = ''; state.cartOpen = window.matchMedia('(max-width: 1023px)').matches;
+  if (!['caisse', 'boissons'].includes(state.view)) go('caisse'); else render();
+}
+function continueSale(no) {
+  const s = state.sales.find((x) => x.no === no); if (!s) return;
+  if (state.cart.length) { alert('Encaissez, gardez en note ou videz d’abord le panier en cours.'); return; }
+  const previous = { no: s.no, lines: [...(s.previous ? s.previous.lines : []), ...s.lines.map((l) => ({ ...l }))], total: (s.previous ? s.previous.total : 0) + s.total };
+  state.shop = s.shop; state.tab = { id: 't' + Date.now(), label: 'Suite ' + s.no, previous };
+  document.getElementById('modal').innerHTML = '';
+  state.flash = `Ajoutez les articles : ils seront encaissés en complément du reçu ${s.no}.`;
+  if (!['caisse', 'boissons'].includes(state.view)) go('caisse'); else render();
+}
+
 function showReceipt(sale) {
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="ok-title"><div class="dialog">
     <div class="okmark">${icon('check')}</div>
@@ -701,14 +766,16 @@ function showReceipt(sale) {
     <div class="receipt">
       <img src="demo-logo.jpg" alt="Massagui et Fils" style="display:block;width:150px;max-width:70%;height:auto;margin:0 auto 6px">
       <b style="display:block;text-align:center">MASSAGUI FILS SARL.U</b><hr><div class="row"><span>Boutique</span><span>${esc(shopName(sale.shop))}</span></div><hr>
+      ${sale.previous ? `<b style="display:block">Déjà payé (${sale.previous.no})</b>${sale.previous.lines.map((l) => `<div class="row"><span>${l.q} x ${esc(prod(l.id).name)}</span><span>${fmt(prod(l.id).price * l.q)}</span></div>`).join('')}<hr><b style="display:block">Ajout</b>` : ''}
       ${sale.lines.map((l) => `<div>${esc(prod(l.id).name)}</div><div class="row"><span>${l.q} x ${fmt(prod(l.id).price)}</span><span>${fmt(prod(l.id).price * l.q)}</span></div>`).join('')}
-      <hr><div class="row"><b>TOTAL</b><b>${money(sale.total)}</b></div>${payParts(sale).map((x) => `<div class="row"><span>${sale.pay === 'other' ? (x.m === 'credit' ? 'Reste à crédit' : PART_LABEL[x.m]) : 'Paiement'}</span><span>${sale.pay === 'other' ? fmt(x.a) : esc(payLabel(sale.pay))}</span></div>`).join('')}${sale.customer ? `<div class="row"><span>Client</span><span>${esc(sale.customer)}</span></div><div class="row"><b>Reste à payer</b><b>${money(creditPart(sale))}</b></div>` : ''}
+      <hr>${sale.previous ? `<div class="row"><span>Ajout</span><span>${money(sale.total)}</span></div><div class="row"><span>Déjà payé</span><span>${money(sale.previous.total)}</span></div><div class="row"><b>TOTAL GÉNÉRAL</b><b>${money(sale.previous.total + sale.total)}</b></div>` : `<div class="row"><b>TOTAL</b><b>${money(sale.total)}</b></div>`}${payParts(sale).map((x) => `<div class="row"><span>${sale.pay === 'other' ? (x.m === 'credit' ? 'Reste à crédit' : PART_LABEL[x.m]) : 'Paiement'}</span><span>${sale.pay === 'other' ? fmt(x.a) : esc(payLabel(sale.pay))}</span></div>`).join('')}${sale.customer ? `<div class="row"><span>Client</span><span>${esc(sale.customer)}</span></div><div class="row"><b>Reste à payer</b><b>${money(creditPart(sale))}</b></div>` : ''}
       <hr><div style="display:flex;align-items:center;gap:10px"><div class="qrbox">${qrSvg(receiptUrl(sale), 3)}</div><span style="font-size:12px">Scannez pour vérifier ce reçu.</span></div>
     </div>
     <div class="dactions">
       <button type="button" class="btn green" data-receipt="${sale.no}">${icon('printer')} Imprimer le reçu</button>
       <button type="button" class="btn" data-go="ventes">${icon('receipt')} Mes ventes</button>
       <button type="button" class="btn" data-close>${icon('plus')} Nouvelle vente</button>
+      <button type="button" class="btn" data-continue="${sale.no}" style="grid-column:1/-1">${icon('plus')} Ajouter des articles à ce reçu</button>
     </div>
     ${printerPicker()}
   </div></div>`;
@@ -846,11 +913,21 @@ async function ticketCanvas(sale, S = printSettings) {
   if (S.header) center(S.header, 26, true);
   if (S.showShop) center(shopName(sale.shop), 22);
   hr();
-  pair('Reçu', sale.no); pair('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`); if (S.showCashier) pair('Caissier', sale.by);
+  if (sale.isNote) {
+    // Note d'addition : bien visible, ce n'est pas un reçu de paiement.
+    font(30, true); const bh = Math.round(30 * k * 1.4);
+    g.fillRect(M, y, W - 2 * M, bh); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText('NOTE · NON PAYÉE', W / 2, y + Math.round(bh * 0.15), W - 2 * M - 8); g.fillStyle = '#000'; y += bh + 8;
+  }
+  pair(sale.isNote ? 'Note' : 'Reçu', sale.no); if (sale.previous) pair('Suite du reçu', sale.previous.no);
+  pair('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`); if (S.showCashier) pair('Caissier', sale.by);
   hr();
-  sale.lines.forEach((l) => { const p = prod(l.id); left(p.name, 23, true); pair(`   ${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q)); y += 2; });
+  const rows = (ls) => ls.forEach((l) => { const p = prod(l.id); left(p.name, 23, true); pair(`   ${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q)); y += 2; });
+  if (sale.previous) { left(`Déjà payé (${sale.previous.no})`, 20, true); rows(sale.previous.lines); hr(); left('Ajout', 20, true); }
+  rows(sale.lines);
   hr();
-  pair('TOTAL', money(sale.total), 28, true);
+  if (sale.isNote) { pair('À PAYER', money(sale.total), 28, true); pair('Statut', 'Non payée', 22, true); hr(); if (S.footer) center(S.footer, 24, true); y += Math.round(Math.max(0, Math.min(40, S.feed)) * 8); const o = document.createElement('canvas'); o.width = W; o.height = Math.ceil(y / 24) * 24; o.getContext('2d').drawImage(cv, 0, 0); return o; }
+  if (sale.previous) { pair('Ajout', money(sale.total), 24, true); pair('Déjà payé', money(sale.previous.total)); pair('TOTAL GÉNÉRAL', money(sale.previous.total + sale.total), 28, true); }
+  else pair('TOTAL', money(sale.total), 28, true);
   if (sale.pay === 'other') { left('Paiement en deux parties', 20, true); payParts(sale).forEach((x) => pair(x.m === 'credit' ? '   Reste à crédit' : '   ' + PART_LABEL[x.m], fmt(x.a))); }
   else pair('Paiement', payLabel(sale.pay));
   if (sale.customer) { pair('Client', sale.customer); pair('RESTE À PAYER', money(creditPart(sale)), 22, true); }
@@ -1131,6 +1208,7 @@ function viewCaisse(drinks = false) {
       <div class="searchrow">
         <div class="search">${icon('search')}<input id="search" type="search" placeholder="${drinks ? 'Rechercher une boisson…' : 'Rechercher un plat, une boisson…'}" aria-label="Rechercher un produit" value="${esc(state.search)}" autocomplete="off">
         ${state.search ? `<button type="button" class="clear" data-clear aria-label="Effacer la recherche">${icon('x')}</button>` : ''}</div>
+        <button type="button" class="btn keep${myTabs().length ? ' forest' : ''}" data-tabs aria-label="Notes ouvertes (${myTabs().length})">${icon('note')}<span class="kl">Notes</span>${myTabs().length ? ` (${myTabs().length})` : ''}</button>
         <button type="button" class="btn forest" data-go="ventes">${icon('receipt')} Ventes du jour</button></div>
       <div class="cats" role="group" aria-label="Catégories">${cats.map((c) => `<button type="button" class="cat" data-cat="${c.id}" aria-pressed="${cat === c.id}"><span class="ring" style="${c.tone ? `color:var(--cat-${c.tone})` : ''}">${icon(c.icon)}</span><span class="name">${esc(c.name)}<span class="n">${c.n}</span></span></button>`).join('')}</div>
       </div>
@@ -1140,7 +1218,8 @@ function viewCaisse(drinks = false) {
     ${state.cartOpen ? '<div class="scrim" data-cart-toggle></div>' : ''}
     <aside class="ticket${state.cartOpen ? ' open' : ''}" aria-label="Panier">
       <div class="thead"><h2>Commande <small>${cartCount()} article${cartCount() > 1 ? 's' : ''}</small></h2>
-        <span style="display:flex;gap:4px"><button type="button" class="btn ghost hide-sm" data-display aria-label="Écran client" title="Ouvrir l’écran d’affichage pour le client (2e écran)">${icon('monitor')} Écran client</button>${state.cart.length ? `<button type="button" class="btn ghost" data-empty>${icon('trash')} Vider</button>` : ''}${state.cartOpen ? `<button type="button" class="btn ghost" data-cart-toggle aria-label="Fermer la commande">${icon('x')}</button>` : ''}</span></div>
+        <span style="display:flex;gap:4px"><button type="button" class="btn ghost hide-sm" data-display aria-label="Écran client" title="Ouvrir l’écran d’affichage pour le client (2e écran)">${icon('monitor')}<span class="lbl"> Écran client</span></button>${state.cart.length ? `<button type="button" class="btn ghost" data-empty>${icon('trash')} Vider</button>` : ''}${state.cartOpen ? `<button type="button" class="btn ghost" data-cart-toggle aria-label="Fermer la commande">${icon('x')}</button>` : ''}</span></div>
+      ${state.tab ? `<p class="tabstrip">${icon('note')} ${state.tab.previous ? 'Complément du reçu ' + state.tab.previous.no : 'Note : ' + esc(state.tab.label)}</p>` : ''}
       ${state.cart.length ? `<ul class="lines">${lines}</ul>` : `<div class="lines empty"><b>Commande vide</b>Touchez ${drinks ? 'une boisson' : 'un plat'} pour l’ajouter.</div>`}
       <div class="tfoot">
         <div class="total"><span>Total</span><b>${money(total)}</b></div>
@@ -1160,6 +1239,8 @@ function viewCaisse(drinks = false) {
           : `<div class="fields">
           <input id="cust" type="text" placeholder="Nom du client *" aria-label="Nom du client" value="${esc(state.customer)}" autocomplete="off">
           <input id="phone" type="tel" placeholder="Téléphone" aria-label="Téléphone du client" value="${esc(state.phone)}" autocomplete="off"></div><div class="picks" id="picks">${picks()}</div>`) : ''}</div>` : ''}
+        ${state.tab && state.tab.previous ? `<p style="background:var(--muted);border-radius:12px;padding:8px 12px;font-size:14px">Déjà payé : <b>${money(state.tab.previous.total)}</b> (${state.tab.previous.no}). Seuls les articles ci-dessus sont encaissés ; le ticket reprendra tout.</p>` : ''}
+        ${state.cart.length ? `<div class="notebtns"><button type="button" class="btn" data-keepnote="">${icon('note')} Garder en note</button><button type="button" class="btn" data-keepnote="1">${icon('printer')} Imprimer la note</button></div>` : ''}
         <button type="button" class="btn green go" data-checkout ${canCheckout() ? '' : 'disabled'}><span style="display:flex;align-items:center;gap:8px">${icon('ok')} ${state.pay === 'credit' ? 'Mettre à crédit' : 'Encaisser'}</span>${state.cart.length ? `<b>${money(total)}</b>` : ''}</button>
       </div>
     </aside>
@@ -1658,6 +1739,8 @@ function renderShopbar() {
   if (on && (on.offsetLeft + on.offsetWidth > bar.scrollLeft + bar.clientWidth || on.offsetLeft < bar.scrollLeft)) bar.scrollLeft = on.offsetLeft - 16;
 }
 function render() {
+  // Note ouverte dans le panier : chaque modification y est gardée aussitôt.
+  if (state.tab && state.cart.length) { const t = state.tabs.find((x) => x.id === state.tab.id); if (t) t.lines = state.cart.map((l) => ({ ...l })); }
   // Page réservée à l'administrateur : le caissier est renvoyé à la caisse.
   if (!isAdminRole() && ADMIN_VIEWS.includes(state.view) && !(state.view === 'piscine' && canPool())) { state.view = 'caisse'; state.flash = 'Cette page est réservée à l’administrateur.'; }
   renderShopbar();
@@ -1697,7 +1780,18 @@ document.addEventListener('click', (e) => {
   else if (d.pay) { state.pay = d.pay; state.received = ''; render(); }
   else if (d.splitRest) { state.splitRest = d.splitRest; render(); }
   else if (d.recv) { state.received = state.received === d.recv ? '' : d.recv; render(); }
-  else if ('empty' in d) { state.cart = []; state.received = ''; render(); }
+  else if ('empty' in d) {
+    if (state.tab && !confirm(`Supprimer la note « ${state.tab.label} » ?`)) return;
+    if (state.tab) { state.tabs = state.tabs.filter((t) => t.id !== state.tab.id); state.tab = null; }
+    state.cart = []; state.received = ''; render();
+  }
+  else if ('keepnote' in d) keepNote(!!d.keepnote);
+  else if (d.notename) keepNote(!!d.print, d.notename);
+  else if ('tabs' in d) tabsDialog();
+  else if (d.tabopen) openTab(d.tabopen);
+  else if (d.tabprint) { const t = state.tabs.find((x) => x.id === d.tabprint); if (t) { t.printed = true; printWith(noteSale(t)); tabsDialog(); } }
+  else if (d.tabdel) { const t = state.tabs.find((x) => x.id === d.tabdel); if (t && confirm(`Supprimer la note « ${t.label} » (${money(tabTotal(t))}) ?`)) { state.tabs = state.tabs.filter((x) => x !== t); if (state.tab && state.tab.id === t.id) { state.tab = null; state.cart = []; } render(); tabsDialog(); } }
+  else if (d.continue) continueSale(d.continue);
   else if ('clear' in d) { state.search = ''; render(); document.getElementById('search').focus(); }
   else if ('cartToggle' in d) { state.cartOpen = !state.cartOpen; render(); }
   else if ('checkout' in d) checkout();
@@ -1764,6 +1858,7 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('submit', (e) => {
+  if (e.target.id === 'note-form') { e.preventDefault(); const v = document.getElementById('note-name').value.trim(); if (v) keepNote(!!e.target.dataset.print, v.slice(0, 60)); return; }
   if (e.target.id === 'ach-form') {
     e.preventDefault();
     const label = document.getElementById('ach-label').value.trim().replace(/\s+/g, ' '), qty = document.getElementById('ach-qty').value.trim();

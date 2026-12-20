@@ -6,6 +6,7 @@
 import qrcode from 'qrcode-generator';
 import { formatAmount, formatDateTime, formatMoney, plainText } from '@/lib/format';
 import { RECEIPT_STATUS_LABELS } from '@/lib/receipt';
+import type { PreviousSale } from '@/lib/open-tabs';
 import type { ReceiptData } from '@/lib/sales';
 import type { PrintSettings } from './settings';
 
@@ -28,6 +29,10 @@ export type TicketData = {
   currency: string;
   /** Lien du QR code (page publique de vérification du reçu). */
   verifyUrl: string | null;
+  /** Note (addition) imprimée AVANT paiement : pas un reçu. */
+  isNote?: boolean;
+  /** Complément d'une vente déjà payée : le ticket reprend aussi ses lignes. */
+  previous?: PreviousSale | null;
 };
 
 export function verifyUrlFor(saleId: string): string {
@@ -155,23 +160,49 @@ export async function ticketCanvas(t: TicketData, S: PrintSettings): Promise<HTM
   if (t.tagline) center(t.tagline, 20);
   if (S.showShop && t.shopName) center(t.shopName, 22);
   hr();
-  pair('Reçu', t.receiptNumber);
+  if (t.isNote) {
+    // Note d'addition : bien visible, ce n'est pas un reçu de paiement.
+    font(30, true);
+    const bh = Math.round(30 * k * 1.4);
+    g.fillRect(M, y, W - 2 * M, bh);
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    g.fillText('NOTE · NON PAYÉE', W / 2, y + Math.round(bh * 0.15), W - 2 * M - 8);
+    g.fillStyle = '#000';
+    y += bh + 8;
+  }
+  pair(t.isNote ? 'Note' : 'Reçu', t.receiptNumber);
+  if (t.previous) pair('Suite du reçu', t.previous.receiptNumber);
   pair('Date', t.date);
   if (S.showCashier) pair('Caissier', t.cashierName);
   hr();
-  for (const l of t.lines) {
-    left(l.name, 23, true);
-    pair(`   ${l.quantity} x ${formatAmount(l.unitPrice)}`, formatAmount(l.lineTotal));
-    y += 2;
+  const printLines = (rows: TicketData['lines']) => {
+    for (const l of rows) {
+      left(l.name, 23, true);
+      pair(`   ${l.quantity} x ${formatAmount(l.unitPrice)}`, formatAmount(l.lineTotal));
+      y += 2;
+    }
+  };
+  if (t.previous) {
+    left(`Déjà payé (${t.previous.receiptNumber})`, 20, true);
+    printLines(t.previous.lines);
+    hr();
+    left('Ajout', 20, true);
   }
+  printLines(t.lines);
   hr();
   if (t.discount > 0) {
     pair('Sous-total', money(t.subtotal));
     pair('Remise', '-' + money(t.discount));
   }
-  pair('TOTAL', money(t.total), 28, true);
+  if (t.previous) {
+    pair('Ajout', money(t.total), 24, true);
+    pair('Déjà payé', money(t.previous.total));
+    pair('TOTAL GÉNÉRAL', money(t.previous.total + t.total), 28, true);
+  } else pair(t.isNote ? 'À PAYER' : 'TOTAL', money(t.total), 28, true);
   if (t.refunded > 0) pair('Remboursé', '-' + money(t.refunded));
-  pair('Paiement', t.paymentLabel);
+  if (!t.isNote) pair('Paiement', t.paymentLabel);
   if (t.customerName) pair('Client', t.customerName);
   pair('Statut', t.status, 22, true);
   hr();
