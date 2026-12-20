@@ -117,6 +117,7 @@ try {
   let added;
   await step('importer le PDF, modifier une vente et en ajouter une', async () => {
     await page.goto(`${BASE}/admin/sales/import`);
+    await page.waitForLoadState('networkidle'); // page prête (sinon le fichier choisi trop tôt est ignoré)
     await page.locator('input[type=file]').setInputFiles(pdf1);
     await page.getByRole('link', { name: `${sale.receipt_number}-M1` }).waitFor();
     await shot('m4-import');

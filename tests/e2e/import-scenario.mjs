@@ -73,6 +73,7 @@ const step = async (name, fn) => {
 };
 const importFile = async (file) => {
   await page.goto(`${BASE}/admin/sales/import`);
+  await page.waitForLoadState('networkidle'); // page prête (sinon le fichier choisi trop tôt est ignoré)
   await page.getByLabel('Choisir le PDF à importer').setInputFiles(file);
 };
 const countImported = async () => Number((await q(`select count(*) n from public.sales where note like 'Importée d’un PDF : reçu d’origine MG-2026-000777%'`))[0].n);
@@ -127,6 +128,36 @@ await step('le PDF d’un reçu contient la vente (ré-importable)', async () =>
   await importFile(file);
   await page.getByRole('main').getByText('1 vente(s) lue(s) dans le PDF.').waitFor({ timeout: 20000 });
   await page.getByText(/1\s*déjà présente\(s\)/).waitFor();
+});
+
+await step('reçu PDF fait par un autre logiciel : reconnu, modifié, complété puis enregistré', async () => {
+  const { jsPDF } = require('jspdf');
+  const doc = new jsPDF({ unit: 'mm', format: [80, 200] });
+  let y = 10;
+  const pair = (a, b) => { doc.text(a, 4, y); if (b) doc.text(b, 76, y, { align: 'right' }); y += 6; };
+  doc.setFontSize(9);
+  pair('MASSAGUI FILS SARL.U'); pair('Nabele Plus 2'); pair('Reçu', 'MG-2026-000999'); pair('Date', '20/12/2026 21:06'); pair('Caissier', 'Mariama Sylla');
+  pair('Coca Fanta'); pair(`29 x ${coca.price.toLocaleString('fr-FR').replace(/\s/g, ' ')}`, (coca.price * 29).toLocaleString('fr-FR').replace(/\s/g, ' '));
+  pair('Article inconnu'); pair('2 x 10 000', '20 000');
+  pair('TOTAL', 'x GNF'); pair('Paiement', 'Espèces');
+  const file = join(SHOTS, 'recu-autre-logiciel.pdf');
+  writeFileSync(file, Buffer.from(doc.output('arraybuffer')));
+  await importFile(file);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('heading', { name: /Reçu MG-2026-000999 : modifier, compléter et enregistrer/ }).waitFor({ timeout: 20000 });
+  await dialog.getByText(/non repris : 2 × Article inconnu/).waitFor();
+  assert.equal(await dialog.getByLabel(`Quantité de ${coca.name}`).inputValue(), '29');
+  await page.screenshot({ path: join(SHOTS, 'import-recu-texte.png') });
+  await dialog.getByLabel(`Quantité de ${coca.name}`).fill('30');
+  await dialog.getByLabel('Rechercher un article à ajouter').fill('Heine');
+  await dialog.getByRole('button', { name: /Heineken/ }).first().click();
+  await dialog.getByRole('button', { name: 'Enregistrer la vente' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  const rows = await q(
+    `select si.product_name, si.quantity from public.sales s join public.sale_items si on si.sale_id = s.id
+     where s.note like 'Importée d’un PDF : reçu d’origine MG-2026-000999%' order by si.product_name`,
+  );
+  assert.deepEqual(rows, [{ product_name: 'Coca Fanta', quantity: 30 }, { product_name: 'Heineken', quantity: 1 }]);
 });
 
 assert.deepEqual(errors, []);

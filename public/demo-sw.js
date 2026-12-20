@@ -1,9 +1,10 @@
 // Service worker de la DÉMO : garde demo.html et ses fichiers sur l'appareil
 // pour qu'elle s'ouvre et fonctionne entièrement sans internet.
 // Portée limitée à /demo… : il ne touche pas au service worker de la caisse (/sw.js).
-const VERSION = 'demo-v4';
+const VERSION = 'demo-v5';
 const FILES = [
-  '/demo.html', '/demo-qrcode.js', '/demo-jspdf.min.js', '/demo-jspdf-autotable.min.js', '/demo-logo.jpg', '/demo-logo-thermal.png', '/logo-mark.png',
+  '/demo.html', '/demo-qrcode.js', '/demo-jspdf.min.js', '/demo-jspdf-autotable.min.js',
+  '/demo-receipt-parse.js', '/demo-pdf.min.mjs', '/pdf.worker.min.mjs', '/demo-logo.jpg', '/demo-logo-thermal.png', '/logo-mark.png',
   '/demo-fonts/inter-latin-400-normal.woff2', '/demo-fonts/inter-latin-500-normal.woff2',
   '/demo-fonts/inter-latin-600-normal.woff2', '/demo-fonts/inter-latin-700-normal.woff2',
   '/demo-fonts/montserrat-latin-700-normal.woff2', '/demo-fonts/montserrat-latin-800-normal.woff2',

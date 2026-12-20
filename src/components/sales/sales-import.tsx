@@ -20,6 +20,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Field } from '@/components/ui/field';
 import { NativeSelect } from '@/components/ui/native-select';
 import { formatMoney } from '@/lib/format';
+import { pdfTextRows } from '@/lib/pdf-text';
+import { normText, parseReceiptText, type ParsedReceipt } from '@/lib/receipt-parse';
 import { buildSalesPdf, downloadBytes } from '@/lib/sales-pdf';
 import {
   extractDemoSales,
@@ -33,7 +35,7 @@ import {
 } from '@/lib/sales-pdf-data';
 
 type Shop = { id: string; name: string };
-type Report = { source: 'app' | 'demo' | 'receipts' | 'none'; read: number; added: string[]; present: number; skipped: { receipt: string; why: string }[] };
+type Report = { source: 'app' | 'demo' | 'receipt' | 'receipts' | 'none'; read: number; added: string[]; present: number; skipped: { receipt: string; why: string }[] };
 
 const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const DEMO_SHOPS: Record<string, string> = { np1: 'Nabele Plus 1', np2: 'Nabele Plus 2' };
@@ -61,6 +63,8 @@ export function SalesImport({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  /** Vente du PDF absente de l'historique, à compléter puis enregistrer (index dans la liste). */
+  const [completing, setCompleting] = useState<number | null>(null);
   const [addShop, setAddShop] = useState(shops[0]?.id ?? '');
   const [key, setKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
@@ -112,6 +116,32 @@ export function SalesImport({
           note: d.note ?? null,
         };
       }),
+    };
+  }
+
+  /** Reçu lu dans le texte du PDF → vente (articles retrouvés par leur nom dans la boutique). */
+  function fromReceipt(p: ParsedReceipt, title: string): PdfSale {
+    const shop = allShops.find((x) => normText(x.name) === normText(p.shopName ?? '')) ?? (allShops.length === 1 ? allShops[0] : undefined);
+    const pay = payments.find((x) => normText(x.label) === normText(p.paymentLabel ?? '') || normText(x.code) === normText(p.paymentLabel ?? ''));
+    const sum = p.lines.reduce((n, l) => n + l.quantity * l.unitPrice, 0);
+    return {
+      id: null,
+      receipt: p.receipt ?? title,
+      at: p.at ?? new Date().toISOString(),
+      shopId: shop?.id ?? '',
+      shopName: shop?.name ?? p.shopName ?? '',
+      cashier: p.cashier ?? '',
+      method: pay?.code ?? (p.paymentLabel ? p.paymentLabel : 'cash'),
+      methodLabel: pay?.label ?? p.paymentLabel ?? 'Espèces',
+      status: 'completed',
+      statusLabel: 'Payée',
+      discount: 0,
+      total: p.total ?? sum,
+      lines: p.lines.map((l) => {
+        const prod = products.find((x) => x.shopId === shop?.id && normText(x.name) === normText(l.name));
+        return { productId: prod?.id ?? '', name: l.name, quantity: l.quantity, unitPrice: l.unitPrice };
+      }),
+      note: p.total !== null && p.total !== sum ? `Total du reçu ${money(p.total)} ≠ somme des lignes ${money(sum)}` : null,
     };
   }
 
@@ -219,6 +249,24 @@ export function SalesImport({
         }
       }
       if (!data) {
+        // Reçu lu dans le texte du PDF (reçu imprimé en PDF, refait par un autre logiciel…).
+        const parsed = await pdfTextRows(bytes)
+          .then((rows) => parseReceiptText(rows, allShops.map((x) => x.name)))
+          .catch(() => null);
+        if (parsed && parsed.lines.length) {
+          let sale = fromReceipt(parsed, title);
+          // Même n° dans l'historique ET même total : c'est ce reçu-là.
+          if (parsed.receipt) {
+            const found = await lookupSalesAction({ receipts: [parsed.receipt] });
+            const same = found.ok ? found.data.sales.find((x) => x.receipt === parsed.receipt && x.total === sale.total) : undefined;
+            if (same) sale = same;
+            else if (found.ok && found.data.sales.length) sale = { ...sale, note: [sale.note, `Le n° ${parsed.receipt} existe déjà dans l’historique pour une autre vente.`].filter(Boolean).join(' · ') };
+          }
+          data = { ...empty(), sales: [sale] };
+          r.source = 'receipt';
+        }
+      }
+      if (!data) {
         const numbers = findReceiptNumbers(await pdfRawText(bytes));
         if (numbers.length) {
           const found = await lookupSalesAction({ receipts: numbers });
@@ -234,11 +282,20 @@ export function SalesImport({
         setPreview(URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' })));
       }
       r.read = data.sales.length;
-      data = await addMissing(data, r);
+      // Reçu lu dans le texte : on le fait vérifier (et compléter) avant de l'enregistrer.
+      const review = r.source === 'receipt' && !data.sales[0]!.id ? data.sales[0]! : null;
+      if (r.source === 'receipt' && !review) r.present = 1;
+      if (!review) data = await addMissing(data, r);
       setFileName(file.name);
       setPayload(data);
       setReport(r);
-      if (r.added.length) toast.success(`${r.added.length} vente(s) ajoutée(s) à l’historique.`);
+      if (review) {
+        setKey(crypto.randomUUID());
+        setAddShop(shopOf(review)?.id ?? allShops[0]?.id ?? '');
+        setCompleting(0);
+      }
+      if (review) toast.success(`Reçu ${review.receipt} reconnu : ${review.lines.length} article(s).`);
+      else if (r.added.length) toast.success(`${r.added.length} vente(s) ajoutée(s) à l’historique.`);
       else if (r.source !== 'none') toast.success(`${r.read} vente(s) lue(s) dans le PDF.`);
     } catch {
       setError('Ce fichier n’a pas pu être lu. Vérifiez que c’est bien un PDF.');
@@ -316,9 +373,15 @@ export function SalesImport({
             <p className="font-semibold">
               {report.source === 'none'
                 ? 'Aucune vente lisible dans ce PDF.'
-                : `${report.read} vente(s) lue(s) dans le PDF${report.source === 'demo' ? ' (PDF de la démo)' : report.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}.`}
+                : `${report.read} vente(s) lue(s) dans le PDF${report.source === 'demo' ? ' (PDF de la démo)' : report.source === 'receipt' ? ' (reçu lu dans le texte du PDF)' : report.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}.`}
             </p>
-            {report.source !== 'none' && (
+            {report.source === 'receipt' && !report.present && (
+              <p className="text-muted-foreground">
+                Ce reçu n’est pas dans l’historique. Vérifiez-le, modifiez les quantités ou ajoutez des articles avec « Modifier,
+                compléter et enregistrer » : il est enregistré seulement quand vous validez.
+              </p>
+            )}
+            {report.source !== 'none' && !(report.source === 'receipt' && !report.present) && (
               <ul className="grid gap-1">
                 <li>
                   <b>{report.added.length}</b> ajoutée(s) à l’historique{report.added.length ? ` : ${report.added.join(', ')}` : ''}
@@ -397,7 +460,19 @@ export function SalesImport({
                       <b className="tabular-nums">{money(s.total)}</b>
                       {editable && (
                         <Button size="sm" variant="outline" onClick={() => { setKey(crypto.randomUUID()); setEditing(i); }}>
-                          <PencilLine /> Modifier
+                          <PencilLine /> Modifier / ajouter des articles
+                        </Button>
+                      )}
+                      {!s.id && s.status === 'completed' && (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setKey(crypto.randomUUID());
+                            setAddShop(shopOf(s)?.id ?? allShops[0]?.id ?? '');
+                            setCompleting(i);
+                          }}
+                        >
+                          <PencilLine /> Modifier, compléter et enregistrer
                         </Button>
                       )}
                     </div>
@@ -465,64 +540,106 @@ export function SalesImport({
         </DialogContent>
       </Dialog>
 
-      {/* Ajouter une vente */}
-      <Dialog open={adding} onOpenChange={setAdding}>
+      {/* Ajouter une vente, ou compléter une vente du PDF absente de l'historique */}
+      <Dialog
+        open={adding || completing !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setAdding(false);
+            setCompleting(null);
+          }
+        }}
+      >
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Ajouter une vente</DialogTitle>
-            <DialogDescription>La vente est enregistrée maintenant, comme à la caisse (stock et chiffre du jour), puis ajoutée au PDF.</DialogDescription>
-          </DialogHeader>
-          {shops.length > 1 && (
-            <Field label="Boutique" htmlFor="add-shop">
-              <NativeSelect id="add-shop" value={addShop} onChange={(e) => setAddShop(e.target.value)}>
-                {shops.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-          )}
-          {adding && (
-            <SaleEditor
-              key={addShop}
-              initialLines={[]}
-              initialMethod="cash"
-              products={shopProducts(addShop)}
-              payments={payments.filter((p) => p.code !== 'credit')}
-              currency={currency}
-              canEditPrice={false}
-              reasonLabel={null}
-              submitLabel="Enregistrer la vente"
-              onCancel={() => setAdding(false)}
-              onSubmit={async (r) => {
-                const res = await addSaleAction({ shopId: addShop, key, lines: r.lines.map(({ productId, quantity }) => ({ productId, quantity })), method: r.method });
-                if (!res.ok) return res.error;
-                replaceSale(sales.length, {
-                  id: res.data.saleId,
-                  receipt: res.data.receiptNumber,
-                  at: new Date().toISOString(),
-                  shopId: addShop,
-                  shopName: shops.find((s) => s.id === addShop)?.name ?? '',
-                  cashier: cashierName,
-                  method: r.method,
-                  methodLabel: payments.find((p) => p.code === r.method)?.label ?? r.method,
-                  status: 'completed',
-                  statusLabel: 'Payée',
-                  discount: 0,
-                  total: res.data.total,
-                  lines: r.lines.map((l) => {
-                    const p = products.find((x) => x.id === l.productId);
-                    return { productId: l.productId, name: p?.name ?? '', quantity: l.quantity, unitPrice: p?.price ?? 0 };
-                  }),
-                  note: 'Ajoutée depuis un PDF importé',
-                });
-                toast.success(`Vente ${res.data.receiptNumber} ajoutée.`);
-                setAdding(false);
-                return null;
-              }}
-            />
-          )}
+          {(() => {
+            const base = completing !== null ? sales[completing] : null;
+            const unknown = base ? base.lines.filter((l) => !shopProducts(addShop).some((p) => p.id === l.productId || normText(p.name) === normText(l.name))) : [];
+            const initialLines = base
+              ? base.lines.flatMap((l) => {
+                  const p = shopProducts(addShop).find((x) => x.id === l.productId) ?? shopProducts(addShop).find((x) => normText(x.name) === normText(l.name));
+                  return p ? [{ productId: p.id, name: p.name, quantity: l.quantity, unitPrice: p.price, originalPrice: p.price }] : [];
+                })
+              : [];
+            const close = () => {
+              setAdding(false);
+              setCompleting(null);
+            };
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{base ? `Reçu ${base.receipt} : modifier, compléter et enregistrer` : 'Ajouter une vente'}</DialogTitle>
+                  <DialogDescription>
+                    {base
+                      ? 'Les articles du reçu sont repris : changez les quantités, retirez ou ajoutez des articles, puis enregistrez. La vente est enregistrée comme à la caisse (stock et chiffre du jour), au prix actuel des articles.'
+                      : 'La vente est enregistrée maintenant, comme à la caisse (stock et chiffre du jour), puis ajoutée au PDF.'}
+                  </DialogDescription>
+                </DialogHeader>
+                {(allShops.length > 1 || shops.length > 1) && (
+                  <Field label="Boutique" htmlFor="add-shop">
+                    <NativeSelect id="add-shop" value={addShop} onChange={(e) => setAddShop(e.target.value)}>
+                      {(base ? allShops : shops).map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </Field>
+                )}
+                {unknown.length > 0 && (
+                  <p role="status" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive-strong">
+                    Introuvable(s) dans cette boutique, non repris : {unknown.map((l) => `${l.quantity} × ${l.name}`).join(', ')}. Ajoutez
+                    l’article correspondant ci-dessous si besoin.
+                  </p>
+                )}
+                {(adding || base) && (
+                  <SaleEditor
+                    key={`${addShop}-${completing ?? 'new'}`}
+                    initialLines={initialLines}
+                    initialMethod={base && payments.some((p) => p.code === base.method && p.code !== 'credit') ? base.method : 'cash'}
+                    products={shopProducts(addShop)}
+                    payments={payments.filter((p) => p.code !== 'credit')}
+                    currency={currency}
+                    canEditPrice={false}
+                    reasonLabel={null}
+                    submitLabel="Enregistrer la vente"
+                    onCancel={close}
+                    onSubmit={async (r) => {
+                      const day = base ? new Date(base.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+                      const note = base ? `Importée d’un PDF : reçu d’origine ${base.receipt} du ${day}`.slice(0, 400) : undefined;
+                      const res = await addSaleAction({ shopId: addShop, key, lines: r.lines.map(({ productId, quantity }) => ({ productId, quantity })), method: r.method, note });
+                      if (!res.ok) return res.error;
+                      const next: PdfSale = {
+                        id: res.data.saleId,
+                        receipt: res.data.receiptNumber,
+                        at: base?.at ?? new Date().toISOString(),
+                        shopId: addShop,
+                        shopName: allShops.find((x) => x.id === addShop)?.name ?? '',
+                        cashier: base?.cashier || cashierName,
+                        method: r.method,
+                        methodLabel: payments.find((p) => p.code === r.method)?.label ?? r.method,
+                        status: 'completed',
+                        statusLabel: 'Payée',
+                        discount: 0,
+                        total: res.data.total,
+                        lines: r.lines.map((l) => {
+                          const p = products.find((x) => x.id === l.productId);
+                          return { productId: l.productId, name: p?.name ?? '', quantity: l.quantity, unitPrice: p?.price ?? 0 };
+                        }),
+                        note: base ? `Enregistrée dans l’historique (reçu d’origine ${base.receipt} du ${day})` : 'Ajoutée depuis un PDF importé',
+                      };
+                      if (completing !== null) {
+                        const at = completing;
+                        setPayload((pl) => (pl ? { ...pl, sales: pl.sales.map((x, j) => (j === at ? next : x)) } : pl));
+                      } else replaceSale(sales.length, next);
+                      toast.success(base ? `Vente ${res.data.receiptNumber} enregistrée.` : `Vente ${res.data.receiptNumber} ajoutée.`);
+                      close();
+                      return null;
+                    }}
+                  />
+                )}
+              </>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>

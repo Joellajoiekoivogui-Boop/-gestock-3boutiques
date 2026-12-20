@@ -148,7 +148,8 @@ tr.off td { opacity: .55; } tr.off td b { text-decoration: line-through; }
 .edlines { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; }
 .edlines li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .edlines li:first-child { border-top: 0; } .edlines li div { min-width: 0; } .edlines li b { display: block; } .edlines small { color: var(--muted-ink); }
-.edq { display: inline-flex; align-items: center; gap: 6px; flex: none; } .edq .btn { min-height: 40px; padding: 0 10px; } .edq > b { min-width: 24px; text-align: center; }
+@media (max-width: 480px) { .edlines li { flex-wrap: wrap; } .edq .qin { width: 52px; } .edq .btn { padding: 0 8px; } }
+.edq { display: inline-flex; align-items: center; gap: 6px; flex: none; } .edq .qin { width: 64px; height: 40px; text-align: center; border: 1px solid var(--input); border-radius: 999px; font: inherit; font-weight: 700; background: var(--card); color: inherit; } .edq .btn { min-height: 40px; padding: 0 10px; } .edq > b { min-width: 24px; text-align: center; }
 .edsearch { position: relative; } .edsearch input { width: 100%; min-height: 46px; border: 1px solid var(--border); border-radius: 12px; padding: 0 14px; font: inherit; }
 .edsearch ul { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: #fff; max-height: 240px; overflow: auto; }
 .edsearch button { display: flex; width: 100%; justify-content: space-between; gap: 10px; padding: 10px; border: 0; background: none; font: inherit; text-align: left; border-radius: 8px; cursor: pointer; } .edsearch button:hover { background: var(--bg, #f3f4f6); }
@@ -1300,11 +1301,12 @@ function edRender() {
   const pays = PAYMENTS.filter(([c]) => c === 'cash' || c === 'om' || (c === 'credit' && old && old.customerId));
   const focus = document.activeElement && document.activeElement.id === 'ed-q' ? document.activeElement.selectionStart : null;
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="ed-title"><div class="dialog edit">
-    <div><h2 id="ed-title" style="font-size:24px">${old ? 'Modifier la vente ' + old.no : 'Ajouter une vente'}</h2>
-    <p style="color:var(--muted-ink);font-size:14px">${old ? `La vente ${old.no} sera annulée et remplacée par une vente corrigée (même heure, même caissier). Le stock est corrigé et la modification reste dans l’historique.` : 'La vente est enregistrée maintenant (stock et chiffre du jour), puis ajoutée au PDF.'}</p></div>
+    <div><h2 id="ed-title" style="font-size:24px">${old ? 'Modifier la vente ' + old.no : ed.from ? `Reçu ${esc(ed.from.no)} : modifier, compléter et enregistrer` : 'Ajouter une vente'}</h2>
+    <p style="color:var(--muted-ink);font-size:14px">${old ? `La vente ${old.no} sera annulée et remplacée par une vente corrigée (même heure, même caissier). Le stock est corrigé et la modification reste dans l’historique.` : ed.from ? `Reçu reconnu${ed.from.date ? ' (' + esc(ed.from.date) + (ed.from.by ? ', ' + esc(ed.from.by) : '') + ')' : ''} : changez les quantités, retirez ou ajoutez des articles, puis enregistrez. Rien n’est enregistré avant.` : 'La vente est enregistrée maintenant (stock et chiffre du jour), puis ajoutée au PDF.'}</p></div>
+    ${ed.from && ed.from.unknown.length ? `<p role="status" style="background:#fdecea;color:#8a1c12;border-radius:12px;padding:10px 12px;font-size:14px">Introuvable(s) dans cette boutique, non repris : ${esc(ed.from.unknown.join(', '))}. Ajoutez l’article correspondant ci-dessous si besoin.</p>` : ''}
     ${old ? '' : `<label class="edfield">Boutique<select id="ed-shop">${SHOPS.map((x) => `<option value="${x.id}" ${x.id === ed.shop ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}
     <ul class="edlines">${ed.lines.length ? ed.lines.map((l, i) => { const p = prod(l.id); return `<li><div><b>${esc(p.name)}</b><small>${fmt(p.price)} × ${l.q} = ${money(p.price * l.q)}</small></div>
-      <span class="edq"><button type="button" class="btn" data-edline="${i}" data-d="-1" aria-label="Retirer 1 ${esc(p.name)}">${icon('minus')}</button><b>${l.q}</b><button type="button" class="btn" data-edline="${i}" data-d="1" aria-label="Ajouter 1 ${esc(p.name)}">${icon('plus')}</button><button type="button" class="btn ghost" data-edline="${i}" data-d="x" aria-label="Supprimer ${esc(p.name)}" style="color:var(--danger,#b42318)">${icon('trash')}</button></span></li>`; }).join('') : '<li class="empty2">Aucun article : ajoutez-en ci-dessous.</li>'}</ul>
+      <span class="edq"><button type="button" class="btn" data-edline="${i}" data-d="-1" aria-label="Retirer 1 ${esc(p.name)}">${icon('minus')}</button><input class="qin" data-edqty="${i}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" value="${l.q}" aria-label="Quantité de ${esc(p.name)}"><button type="button" class="btn" data-edline="${i}" data-d="1" aria-label="Ajouter 1 ${esc(p.name)}">${icon('plus')}</button><button type="button" class="btn ghost" data-edline="${i}" data-d="x" aria-label="Supprimer ${esc(p.name)}" style="color:var(--danger,#b42318)">${icon('trash')}</button></span></li>`; }).join('') : '<li class="empty2">Aucun article : ajoutez-en ci-dessous.</li>'}</ul>
     <div class="edsearch"><input id="ed-q" type="search" placeholder="Ajouter un article : tapez son nom…" autocomplete="off" value="${esc(ed.q)}" aria-label="Rechercher un article à ajouter">
       ${found.length ? `<ul>${found.map((p) => `<li><button type="button" data-edadd="${p.id}"><span>${esc(p.name)}</span><small>${fmt(p.price)}</small></button></li>`).join('')}</ul>` : ''}</div>
     <div class="edrow"><label class="edfield">Mode de paiement<select id="ed-pay">${pays.map(([c, l]) => `<option value="${c}" ${c === ed.pay ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -1337,7 +1339,7 @@ function edSave() {
     state.sales.splice(state.sales.indexOf(old), 0, sale);
   } else {
     sale = recordSale(lines, ed.pay, state.nextNo++, null, ed.shop);
-    sale.note = 'Ajoutée depuis un PDF importé';
+    sale.note = ed.from ? `Importée d’un PDF : reçu d’origine ${ed.from.no}${ed.from.date ? ' du ' + ed.from.date : ''}${ed.from.by ? ' (' + ed.from.by + ')' : ''}` : 'Ajoutée depuis un PDF importé';
   }
   lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) { p.stock -= l.q; addMovement(p, 'Vente', -l.q, 'Vente ' + sale.no); } });
   if (state.imported) state.imported.nos.push(sale.no);
@@ -1442,12 +1444,52 @@ async function pdfRawText(buf) {   // texte brut, flux compressés compris (pour
   }
   return parts.join('\n');
 }
+// Reçu lu dans le TEXTE d'un PDF (reçu imprimé en PDF, refait par un autre logiciel…) : pdf.js + même lecteur que l'application.
+async function receiptRows(buf) {
+  if (!window.MGReceipt) await loadScript('/demo-receipt-parse.js');
+  const pdfjs = await import('/demo-pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+  const task = pdfjs.getDocument({ data: new Uint8Array(buf).slice() }), doc = await task.promise, items = [];
+  try {
+    for (let p = 1; p <= Math.min(doc.numPages, 30); p++) for (const it of (await (await doc.getPage(p)).getTextContent()).items) if ('str' in it) items.push({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width, page: p });
+  } finally { task.destroy(); }
+  return MGReceipt.rowsFromItems(items);
+}
+function edLinesFrom(from, shop) {   // articles du reçu retrouvés par leur nom dans la boutique
+  const lines = [], unknown = [];
+  from.lines.forEach((l) => { const p = PRODUCTS.find((x) => x.shop === shop && normTxt(x.name) === normTxt(l.name)); if (p) lines.push({ id: p.id, q: l.quantity }); else unknown.push(l.quantity + ' × ' + l.name); });
+  return { lines, unknown };
+}
+function edOpenFrom(r) {
+  const shop = (SHOPS.find((x) => normTxt(x.name) === normTxt(r.shopName)) || {}).id || (state.shop === 'all' ? 'np1' : state.shop);
+  const pay = /orange/i.test(r.paymentLabel || '') ? 'om' : 'cash';
+  const from = { no: r.receipt || 'sans n°', date: r.dateText || '', by: r.cashier || '', lines: r.lines, total: r.total };
+  const m = edLinesFrom(from, shop);
+  state.ed = { mode: 'new', shop, lines: m.lines, pay, reason: '', q: '', err: '', from: { ...from, unknown: m.unknown } };
+  edRender();
+}
 async function importPdf(file) {
   const buf = await file.arrayBuffer();
   let list = null, source = 'demo';
   const demo = readData(buf);
   if (demo) list = demo.sales;
   if (!list) { const app = readAppData(buf); if (app) { list = app.sales.map(fromAppSale); source = 'app'; } }
+  if (!list) {
+    let r = null;
+    try { const rows = await receiptRows(buf); r = MGReceipt.parseReceiptText(rows, SHOPS.map((x) => x.name)); } catch (e) { r = null; }
+    if (r && r.lines.length) {
+      const total = r.total !== null ? r.total : r.lines.reduce((n, l) => n + l.quantity * l.unitPrice, 0);
+      const local = r.receipt && state.sales.find((x) => x.no === r.receipt && x.total === total);
+      if (local) { list = [local]; source = 'receipt'; }
+      else {
+        // Pas dans l'historique : on l'ouvre pour le vérifier, le modifier et le compléter avant de l'enregistrer.
+        if (state.imported && state.imported.url) URL.revokeObjectURL(state.imported.url);
+        state.imported = { name: file.name, nos: [], rep: { source: 'receipt', read: 1, added: [], present: 0, skipped: [] }, url: null };
+        state.flash = `Reçu ${r.receipt || ''} reconnu : ${r.lines.length} article(s).`;
+        state.view = 'ventes'; render(); edOpenFrom(r); return;
+      }
+    }
+  }
   if (!list) {
     const nos = [...new Set((await pdfRawText(buf)).match(/\b[A-Z][A-Z0-9]{0,7}-\d{4}-\d{4,8}(?:-M\d{1,3})?\b/g) || [])];
     const known = nos.filter((no) => state.sales.some((s) => s.no === no));
@@ -1481,7 +1523,7 @@ function importedCard() {
   const rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean);
   return `<section class="panel imported" aria-labelledby="imp-title"><div class="head"><h2 id="imp-title">${icon('fileup')} PDF importé : ${esc(im.name)}</h2>
     <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-edopen="new">${icon('plus')} Ajouter une vente</button><button type="button" class="btn green" data-imppdf>${icon('filedown')} Télécharger le PDF mis à jour</button><button type="button" class="btn ghost" data-impclose aria-label="Fermer l’import">${icon('x')}</button></span></div>
-    ${im.rep ? `<div class="imprep">${im.rep.source === 'none' ? '<b>Aucune vente lisible dans ce PDF.</b> Il est quand même importé : regardez-le ci-dessous et saisissez ses ventes avec « Ajouter une vente ».' : `<b>${im.rep.read} vente(s) lue(s)${im.rep.source === 'app' ? ' (PDF de l’application)' : im.rep.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}</b> · ${im.rep.added.length} ajoutée(s) à l’historique · ${im.rep.present} déjà présente(s)${im.rep.skipped.length ? ` · ${im.rep.skipped.length} non ajoutée(s) :<ul>${im.rep.skipped.map((x) => `<li>${esc(x.no)} — ${esc(x.why)}</li>`).join('')}</ul>` : ''}`}</div>` : ''}
+    ${im.rep ? `<div class="imprep">${im.rep.source === 'none' ? '<b>Aucune vente lisible dans ce PDF.</b> Il est quand même importé : regardez-le ci-dessous et saisissez ses ventes avec « Ajouter une vente ».' : `<b>${im.rep.read} vente(s) lue(s)${im.rep.source === 'app' ? ' (PDF de l’application)' : im.rep.source === 'receipt' ? ' (reçu lu dans le texte du PDF)' : im.rep.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}</b> · ${im.rep.added.length} ajoutée(s) à l’historique · ${im.rep.present} déjà présente(s)${im.rep.skipped.length ? ` · ${im.rep.skipped.length} non ajoutée(s) :<ul>${im.rep.skipped.map((x) => `<li>${esc(x.no)} — ${esc(x.why)}</li>`).join('')}</ul>` : ''}`}</div>` : ''}
     ${im.url ? `<object class="imppreview" data="${im.url}" type="application/pdf" aria-label="Aperçu du PDF importé"><p><a href="${im.url}" target="_blank" rel="noreferrer">Ouvrir le PDF</a></p></object>` : ''}
     <ul class="implist">${rows.map((s) => `<li class="${s.cancelled ? 'off' : ''}"><div><b>${s.no}</b> <span class="badge${s.cancelled ? ' off' : unpaid(s) ? ' warn' : ''}">${esc(saleStatus(s))}</span><small>${s.before || s.time} · ${esc(shopName(s.shop))} · ${esc(s.by)} · ${esc(payText(s))}</small>
       <small class="art">${s.lines.map((l) => l.q + ' × ' + esc(prod(l.id).name)).join(', ')}</small>${s.note ? `<small>${esc(s.note)}</small>` : ''}</div>
@@ -1510,7 +1552,8 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'pdf-import') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPdf(f); return; }
   if (!state.ed) return;
   if (e.target.id === 'ed-pay') state.ed.pay = e.target.value;
-  else if (e.target.id === 'ed-shop') { state.ed.shop = e.target.value; state.ed.lines = []; edRender(); }
+  else if (e.target.id === 'ed-shop') { state.ed.shop = e.target.value; if (state.ed.from) { const m = edLinesFrom(state.ed.from, state.ed.shop); state.ed.lines = m.lines; state.ed.from.unknown = m.unknown; } else state.ed.lines = []; edRender(); }
+  else if (e.target.dataset && e.target.dataset.edqty !== undefined) { const i = Number(e.target.dataset.edqty), n = parseInt(e.target.value.replace(/\D/g, ''), 10); if (n > 0) state.ed.lines[i].q = Math.min(n, 99999); else if (n === 0) state.ed.lines.splice(i, 1); edRender(); }
 });
 
 function salesTable(limit) {
@@ -2212,7 +2255,7 @@ document.addEventListener('change', (e) => {
   else if (Number(digits) === 0) setQty(id, 0); // 0 : retire l’article
 });
 document.addEventListener('focusin', (e) => { if (e.target.dataset?.qin) e.target.select(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset?.qin) e.target.blur(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.dataset?.qin || e.target.dataset?.edqty !== undefined)) e.target.blur(); });
 // Hauteur du bandeau de démonstration et de la barre des boutiques (la caisse occupe le reste).
 function setNote() { if (!document.getElementById('note')) return; document.documentElement.style.setProperty('--note', document.getElementById('note').offsetHeight + document.getElementById('shopbar').offsetHeight + 'px'); }
 window.addEventListener('resize', setNote);
