@@ -7,7 +7,7 @@
 //   aperçu et on saisit ses ventes avec « Ajouter une vente ».
 // Les ventes du PDF absentes de l'historique y sont ajoutées automatiquement
 // (comme à la caisse : stock et chiffre du jour), une seule fois par vente.
-import { FileDown, FileUp, Loader2, PencilLine, Plus } from 'lucide-react';
+import { FileDown, FileSpreadsheet, FileUp, Loader2, PencilLine, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -21,6 +21,8 @@ import { Field } from '@/components/ui/field';
 import { NativeSelect } from '@/components/ui/native-select';
 import { formatMoney } from '@/lib/format';
 import { pdfTextRows } from '@/lib/pdf-text';
+import { sheetToSales, type SheetSale } from '@/lib/sales-sheet';
+import { isOldExcel, isSheetFile, readSheetFile, salesXlsxBlob } from '@/lib/sheet-file';
 import { normText, parseReceiptText, type ParsedReceipt } from '@/lib/receipt-parse';
 import { buildSalesPdf, downloadBytes } from '@/lib/sales-pdf';
 import {
@@ -35,7 +37,7 @@ import {
 } from '@/lib/sales-pdf-data';
 
 type Shop = { id: string; name: string };
-type Report = { source: 'app' | 'demo' | 'receipt' | 'receipts' | 'none'; read: number; added: string[]; present: number; skipped: { receipt: string; why: string }[] };
+type Report = { source: 'app' | 'demo' | 'receipt' | 'receipts' | 'sheet' | 'none'; read: number; added: string[]; present: number; skipped: { receipt: string; why: string }[] };
 
 const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const DEMO_SHOPS: Record<string, string> = { np1: 'Nabele Plus 1', np2: 'Nabele Plus 2' };
@@ -121,7 +123,8 @@ export function SalesImport({
 
   /** Reçu lu dans le texte du PDF → vente (articles retrouvés par leur nom dans la boutique). */
   function fromReceipt(p: ParsedReceipt, title: string): PdfSale {
-    const shop = allShops.find((x) => normText(x.name) === normText(p.shopName ?? '')) ?? (allShops.length === 1 ? allShops[0] : undefined);
+    const shop =
+      allShops.find((x) => normText(x.name) === normText(p.shopName ?? '')) ?? (allShops.length === 1 ? allShops[0] : shops.length === 1 ? shops[0] : undefined);
     const pay = payments.find((x) => normText(x.label) === normText(p.paymentLabel ?? '') || normText(x.code) === normText(p.paymentLabel ?? ''));
     const sum = p.lines.reduce((n, l) => n + l.quantity * l.unitPrice, 0);
     return {
@@ -237,10 +240,40 @@ export function SalesImport({
     setImporting(true);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const title = file.name.replace(/\.pdf$/i, '');
+      const title = file.name.replace(/\.(pdf|xlsx|csv)$/i, '');
       const empty = (): PdfSalesPayload => ({ kind: 'mg-ventes', v: 1, exportedAt: new Date().toISOString(), currency, title, sales: [] });
       const r: Report = { source: 'app', read: 0, added: [], present: 0, skipped: [] };
-      let data = extractSalesData(bytes);
+      if (isOldExcel(file.name)) {
+        setError('Ancien format Excel (.xls) : ouvrez-le dans Excel et enregistrez-le en « Classeur Excel (.xlsx) », puis importez-le.');
+        return;
+      }
+      let data: PdfSalesPayload | null = null;
+      if (isSheetFile(file.name)) {
+        // Excel / CSV : une ligne par article (colonnes reconnues par leur titre).
+        const found: SheetSale[] = [];
+        const receiptsOnly: string[] = [];
+        for (const rows of await readSheetFile(file.name, bytes)) {
+          const res = sheetToSales(rows, title);
+          found.push(...res.sales);
+          receiptsOnly.push(...res.receiptsOnly);
+        }
+        const look = await lookupSalesAction({ receipts: [...new Set([...found.map((x) => x.receipt).filter((x): x is string => !!x), ...receiptsOnly])].slice(0, 2000) });
+        const known = look.ok ? look.data.sales : [];
+        const sales = found.map((x) => {
+          const sale = fromReceipt(x, title);
+          const same = x.receipt ? known.find((k) => k.receipt === x.receipt && k.total === sale.total) : undefined;
+          if (same) return same;
+          return /annul|rembours/.test(normText(x.status ?? '')) ? { ...sale, status: 'cancelled', statusLabel: x.status ?? 'Annulée' } : sale;
+        });
+        for (const k of known) if (receiptsOnly.includes(k.receipt) && !sales.some((x) => x.id === k.id)) sales.push(k);
+        if (!sales.length) {
+          setError('Aucune vente reconnue dans ce fichier. Il faut au moins une ligne de titres avec les colonnes « Article » et « Quantité » (et si possible « Prix », « N° de reçu », « Boutique », « Paiement »).');
+          return;
+        }
+        data = { ...empty(), sales };
+        r.source = 'sheet';
+      }
+      if (!data) data = extractSalesData(bytes);
       if (!data) {
         const demo = extractDemoSales(bytes);
         if (demo) {
@@ -321,9 +354,22 @@ export function SalesImport({
     setBusy(true);
     try {
       const bytes = await buildSalesPdf({ ...payload, exportedAt: new Date().toISOString() });
-      downloadBytes(bytes, (fileName || 'ventes.pdf').replace(/\.pdf$/i, '') + '-modifie.pdf');
+      downloadBytes(bytes, (fileName || 'ventes.pdf').replace(/\.(pdf|xlsx|csv)$/i, '') + '-modifie.pdf');
     } catch {
       toast.error('Le PDF n’a pas pu être généré.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadUpdatedXlsx() {
+    if (!payload) return;
+    setBusy(true);
+    try {
+      const blob = await salesXlsxBlob(payload);
+      downloadBytes(new Uint8Array(await blob.arrayBuffer()), (fileName || 'ventes').replace(/\.(pdf|xlsx|csv)$/i, '') + '-modifie.xlsx', blob.type);
+    } catch {
+      toast.error('Le fichier Excel n’a pas pu être généré.');
     } finally {
       setBusy(false);
     }
@@ -335,9 +381,9 @@ export function SalesImport({
     <div className="grid gap-4">
       <Card>
         <CardContent className="flex flex-wrap items-center gap-3">
-          <input ref={input} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} aria-label="Choisir le PDF à importer" />
+          <input ref={input} type="file" accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="sr-only" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }} aria-label="Choisir le fichier à importer (PDF ou Excel)" />
           <Button onClick={() => input.current?.click()} disabled={importing}>
-            {importing ? <Loader2 className="animate-spin" /> : <FileUp />} {importing ? 'Import en cours…' : 'Choisir un PDF'}
+            {importing ? <Loader2 className="animate-spin" /> : <FileUp />} {importing ? 'Import en cours…' : 'Choisir un PDF ou un fichier Excel'}
           </Button>
           {payload && (
             <>
@@ -351,6 +397,9 @@ export function SalesImport({
                 <Button variant="outline" onClick={downloadUpdated} disabled={busy}>
                   {busy ? <Loader2 className="animate-spin" /> : <FileDown />} Télécharger le PDF mis à jour
                 </Button>
+                <Button variant="outline" onClick={downloadUpdatedXlsx} disabled={busy}>
+                  {busy ? <Loader2 className="animate-spin" /> : <FileSpreadsheet />} En Excel
+                </Button>
               </div>
             </>
           )}
@@ -361,8 +410,9 @@ export function SalesImport({
           )}
           {!payload && !error && !importing && (
             <p className="w-full text-sm text-muted-foreground">
-              Choisissez n’importe quel PDF : PDF des ventes ou d’un reçu téléchargé depuis l’application, PDF de la démo, ou un
-              autre PDF. Les ventes qui ne sont pas encore dans l’historique y sont ajoutées automatiquement (une seule fois, même
+              Choisissez n’importe quel PDF (ventes ou reçu de l’application, PDF de la démo, autre PDF) ou un fichier Excel
+              (.xlsx) / CSV avec une ligne par article (colonnes « Article », « Quantité », « Prix », et si possible « N° de reçu »,
+              « Boutique », « Paiement »). Les ventes qui ne sont pas encore dans l’historique y sont ajoutées automatiquement (une seule fois, même
               si vous importez le PDF plusieurs fois). Vous pouvez ensuite les modifier, en ajouter et télécharger le PDF à jour.
             </p>
           )}
@@ -375,7 +425,7 @@ export function SalesImport({
             <p className="font-semibold">
               {report.source === 'none'
                 ? 'Aucune vente lisible dans ce PDF.'
-                : `${report.read} vente(s) lue(s) dans le PDF${report.source === 'demo' ? ' (PDF de la démo)' : report.source === 'receipt' ? ' (reçu lu dans le texte du PDF)' : report.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}.`}
+                : `${report.read} vente(s) lue(s) dans ${report.source === 'sheet' ? 'le fichier' : 'le PDF'}${report.source === 'demo' ? ' (PDF de la démo)' : report.source === 'receipt' ? ' (reçu lu dans le texte du PDF)' : report.source === 'sheet' ? ' (tableur Excel / CSV)' : report.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}.`}
             </p>
             {report.source === 'receipt' && !report.present && !report.added.length && (
               <p className="text-muted-foreground">

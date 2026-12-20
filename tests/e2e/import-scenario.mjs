@@ -74,7 +74,7 @@ const step = async (name, fn) => {
 const importFile = async (file) => {
   await page.goto(`${BASE}/admin/sales/import`);
   await page.waitForLoadState('networkidle'); // page prête (sinon le fichier choisi trop tôt est ignoré)
-  await page.getByLabel('Choisir le PDF à importer').setInputFiles(file);
+  await page.getByLabel('Choisir le fichier à importer (PDF ou Excel)').setInputFiles(file);
 };
 const countImported = async () => Number((await q(`select count(*) n from public.sales where note like 'Importée d’un PDF : reçu d’origine MG-2026-000777%'`))[0].n);
 
@@ -187,6 +187,37 @@ await step('reçu PDF aux articles connus : mis directement dans les ventes, pui
   await dialog.getByLabel('Motif de la modification').fill('Une Heineken en plus');
   await dialog.getByRole('button', { name: 'Enregistrer la modification' }).click();
   await page.getByRole('link', { name: `${added.receipt_number}-M1`, exact: true }).waitFor();
+});
+
+await step('fichier Excel : ventes ajoutées, article inconnu signalé ; export Excel ré-importable', async () => {
+  const { default: writeExcelFile } = await import('write-excel-file/universal-single-thread');
+  const rows = [
+    ['N° de reçu', 'Date', 'Boutique', 'Paiement', 'Article', 'Quantité', 'Prix unitaire'],
+    ['XL-001', '20/12/2026 19:00', 'Nabele Plus 2', 'Espèces', 'Coca Fanta', 3, coca.price],
+    ['XL-001', '20/12/2026 19:00', 'Nabele Plus 2', 'Espèces', 'Heineken', 1, 30000],
+    ['XL-002', '20/12/2026 19:30', 'Nabele Plus 2', 'Espèces', 'Produit qui n’existe pas', 1, 1000],
+  ];
+  const file = join(SHOTS, 'ventes.xlsx');
+  writeFileSync(file, Buffer.from(await writeExcelFile(rows, { sheet: 'Ventes' }).toArrayBuffer()));
+  await importFile(file);
+  await page.getByRole('main').getByText('2 vente(s) lue(s) dans le fichier (tableur Excel / CSV).').waitFor({ timeout: 20000 });
+  await page.getByText(/1\s*ajoutée\(s\) à l’historique/).waitFor();
+  await page.getByText(/XL-002 — article\(s\) introuvable\(s\)/).waitFor();
+  const lines = await q(`select si.product_name, si.quantity from public.sales s join public.sale_items si on si.sale_id = s.id where s.note like 'Importée d’un PDF : reçu d’origine XL-001%' order by 1`);
+  assert.deepEqual(lines, [{ product_name: 'Coca Fanta', quantity: 3 }, { product_name: 'Heineken', quantity: 1 }]);
+  await page.screenshot({ path: join(SHOTS, 'import-excel.png'), fullPage: true });
+  // Ré-import : pas de doublon
+  await importFile(file);
+  await page.getByText(/0\s*ajoutée\(s\) à l’historique/).waitFor({ timeout: 20000 });
+  // Export Excel de l'historique puis ré-import : tout est « déjà présent »
+  await page.goto(`${BASE}/admin/sales`);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Télécharger en Excel' }).click()]);
+  const out = join(SHOTS, 'historique.xlsx');
+  await dl.saveAs(out);
+  await importFile(out);
+  const n = Number((await q(`select count(*) n from public.sales`))[0].n);
+  await page.getByText(new RegExp(`${n}\\s*déjà présente\\(s\\)`)).waitFor({ timeout: 20000 });
+  await page.getByText(/0\s*ajoutée\(s\) à l’historique/).waitFor();
 });
 
 assert.deepEqual(errors, []);

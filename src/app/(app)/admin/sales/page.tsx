@@ -62,10 +62,11 @@ export default async function SalesPage({ searchParams }: PageProps<'/admin/sale
               </Button>
             )}
             <SalesPdfButton query={exportParams.toString()} />
+            <SalesPdfButton query={exportParams.toString()} kind="xlsx" />
             {isAdmin(session.profile) && (
               <Button asChild variant="outline">
                 <Link href="/admin/sales/import">
-                  <FileUp /> Importer un PDF
+                  <FileUp /> Importer un PDF ou Excel
                 </Link>
               </Button>
             )}

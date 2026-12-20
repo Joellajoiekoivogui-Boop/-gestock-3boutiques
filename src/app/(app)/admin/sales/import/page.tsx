@@ -7,7 +7,7 @@ import { getSettings, requireAdmin } from '@/lib/auth';
 import { getShopScope } from '@/lib/shop';
 import { createClient } from '@/lib/supabase/server';
 
-export const metadata: Metadata = { title: 'Importer un PDF de ventes' };
+export const metadata: Metadata = { title: 'Importer un PDF ou un fichier Excel' };
 
 export default async function SalesImportPage() {
   const session = await requireAdmin();
@@ -28,8 +28,8 @@ export default async function SalesImportPage() {
   return (
     <div>
       <PageHeader
-        title="Importer un PDF de ventes"
-        description="Tous les PDF sont acceptés. Les ventes absentes de l’historique y sont ajoutées ; vous pouvez ensuite modifier, ajouter et télécharger le PDF à jour."
+        title="Importer un PDF ou un fichier Excel"
+        description="PDF (tous) et Excel / CSV acceptés. Les ventes absentes de l’historique y sont ajoutées ; vous pouvez ensuite modifier, ajouter et télécharger le PDF à jour."
         actions={
           <Button asChild variant="outline">
             <Link href="/admin/sales">Retour à l’historique</Link>

@@ -1470,7 +1470,50 @@ function edOpenFrom(r) {
   state.ed = { mode: 'new', shop, lines: m.lines, pay, reason: '', q: '', err: '', from: { ...from, unknown: m.unknown } };
   edRender();
 }
+// Excel / CSV : une ligne par article (colonnes Article, Quantité, Prix ; N° de reçu, Boutique, Paiement facultatifs).
+async function excelLib() { if (!window.MGExcel) await loadScript('/demo-excel.js'); return window.MGExcel; }
+const sheetRowDate = (s) => (s.before ? s.before : todayFr() + ' ' + s.time);
+async function salesXlsx(sales, name) {
+  try {
+    const X = await excelLib(), rows = [[...X.SHEET_HEADERS]];
+    sales.forEach((s) => s.lines.forEach((l) => { const p = prod(l.id); rows.push([s.no, sheetRowDate(s), shopName(s.shop), s.by, payText(s), saleStatus(s), p.name, l.q, p.price, l.q * p.price, 0, s.total, s.note || '']); }));
+    const url = URL.createObjectURL(await X.xlsxBlob(rows)), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { state.flash = 'Le fichier Excel n’a pas pu être créé : ' + e.message; render(); }
+}
+async function importSheet(file) {
+  if (/\.xls$/i.test(file.name)) { state.flash = 'Ancien format Excel (.xls) : ouvrez-le dans Excel et enregistrez-le en .xlsx, puis importez-le.'; render(); return; }
+  let sales = [], only = [];
+  try {
+    const X = await excelLib(), buf = await file.arrayBuffer();
+    for (const rows of await X.readSheets(file.name, buf)) { const r = X.sheetToSales(rows, file.name); sales = sales.concat(r.sales); only = only.concat(r.receiptsOnly); }
+  } catch (e) { state.flash = 'Fichier illisible : ' + e.message; render(); return; }
+  if (state.imported && state.imported.url) URL.revokeObjectURL(state.imported.url);
+  const rep = { source: 'sheet', read: sales.length + only.length, added: [], present: 0, skipped: [] }, nos = [];
+  only.forEach((no) => { const local = state.sales.find((x) => x.no === no || (!x.cancelled && x.origin === no)); if (local) { rep.present++; nos.push(local.no); } else rep.skipped.push({ no, why: 'pas de détail des articles dans le fichier' }); });
+  sales.forEach((r) => {
+    const label = r.receipt || 'sans n°';
+    const total = r.total !== null ? r.total : r.lines.reduce((n, l) => n + l.quantity * l.unitPrice, 0);
+    const local = r.receipt && (state.sales.find((x) => x.no === r.receipt) || state.sales.find((x) => !x.cancelled && x.origin === r.receipt));
+    if (local) { rep.present++; nos.push(local.no); return; }
+    if (r.status && /annul|rembours/i.test(normTxt(r.status))) { rep.skipped.push({ no: label, why: 'annulée dans le fichier : non ajoutée' }); return; }
+    if (/credit/i.test(normTxt(r.paymentLabel))) { rep.skipped.push({ no: label, why: 'vente à crédit : ajoutez-la avec « Ajouter une vente » (client à choisir)' }); return; }
+    const shop = (SHOPS.find((x) => normTxt(x.name) === normTxt(r.shopName)) || {}).id || (state.shop === 'all' ? 'np1' : state.shop);
+    const m = edLinesFrom({ lines: r.lines }, shop);
+    if (m.unknown.length) { rep.skipped.push({ no: label, why: 'article(s) introuvable(s) dans ' + shopName(shop) + ' : ' + m.unknown.join(', ') }); return; }
+    if (!m.lines.length) { rep.skipped.push({ no: label, why: 'aucun article' }); return; }
+    const sale = recordSale(m.lines.map((l) => ({ ...l })), /orange/i.test(r.paymentLabel || '') ? 'om' : 'cash', state.nextNo++, null, shop);
+    sale.origin = r.receipt || null;
+    sale.note = `Importée d’un fichier Excel${r.receipt ? ' : reçu d’origine ' + r.receipt : ''}${r.dateText ? ' du ' + r.dateText : ''}${r.cashier ? ' (' + r.cashier + ')' : ''}${total !== sale.total ? ` — total du fichier ${money(total)}` : ''}`;
+    sale.lines.forEach((l) => { const p = prod(l.id); if (p.stock !== null) { p.stock = Math.max(0, p.stock - l.q); addMovement(p, 'Vente', -l.q, 'Vente importée ' + sale.no); } });
+    rep.added.push(sale.no); nos.push(sale.no);
+  });
+  state.imported = { name: file.name, nos: [...new Set(nos)], rep, url: null };
+  state.flash = !rep.read ? 'Aucune vente trouvée : il faut au moins les colonnes Article et Quantité (une ligne par article).' : `${rep.read} vente(s) lue(s) dans le fichier${rep.added.length ? `, dont ${rep.added.length} ajoutée(s) à l’historique` : ''}.`;
+  state.view = 'ventes'; render();
+}
 async function importPdf(file) {
+  if (/\.(xlsx|xls|csv)$/i.test(file.name)) return importSheet(file);
   const buf = await file.arrayBuffer();
   let list = null, source = 'demo';
   const demo = readData(buf);
@@ -1538,9 +1581,9 @@ async function importPdf(file) {
 function importedCard() {
   const im = state.imported; if (!im) return '';
   const rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean);
-  return `<section class="panel imported" aria-labelledby="imp-title"><div class="head"><h2 id="imp-title">${icon('fileup')} PDF importé : ${esc(im.name)}</h2>
-    <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-edopen="new">${icon('plus')} Ajouter une vente</button><button type="button" class="btn green" data-imppdf>${icon('filedown')} Télécharger le PDF mis à jour</button><button type="button" class="btn ghost" data-impclose aria-label="Fermer l’import">${icon('x')}</button></span></div>
-    ${im.rep ? `<div class="imprep">${im.rep.source === 'none' ? '<b>Aucune vente lisible dans ce PDF.</b> Il est quand même importé : regardez-le ci-dessous et saisissez ses ventes avec « Ajouter une vente ».' : `<b>${im.rep.read} vente(s) lue(s)${im.rep.source === 'app' ? ' (PDF de l’application)' : im.rep.source === 'receipt' ? ' (reçu lu dans le texte du PDF)' : im.rep.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : ''}</b> · ${im.rep.added.length} ajoutée(s) à l’historique · ${im.rep.present} déjà présente(s)${im.rep.skipped.length ? ` · ${im.rep.skipped.length} non ajoutée(s) :<ul>${im.rep.skipped.map((x) => `<li>${esc(x.no)} — ${esc(x.why)}</li>`).join('')}</ul>` : ''}`}</div>` : ''}
+  return `<section class="panel imported" aria-labelledby="imp-title"><div class="head"><h2 id="imp-title">${icon('fileup')} ${im.rep && im.rep.source === 'sheet' ? 'Fichier importé' : 'PDF importé'} : ${esc(im.name)}</h2>
+    <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-edopen="new">${icon('plus')} Ajouter une vente</button><button type="button" class="btn green" data-imppdf>${icon('filedown')} Télécharger le PDF mis à jour</button><button type="button" class="btn" data-impxlsx>${icon('filedown')} En Excel</button><button type="button" class="btn ghost" data-impclose aria-label="Fermer l’import">${icon('x')}</button></span></div>
+    ${im.rep ? `<div class="imprep">${im.rep.source === 'none' ? '<b>Aucune vente lisible dans ce PDF.</b> Il est quand même importé : regardez-le ci-dessous et saisissez ses ventes avec « Ajouter une vente ».' : `<b>${im.rep.read} vente(s) lue(s)${im.rep.source === 'app' ? ' (PDF de l’application)' : im.rep.source === 'receipt' ? ' (reçu lu dans le texte du PDF)' : im.rep.source === 'receipts' ? ' (retrouvées par leur n° de reçu)' : im.rep.source === 'sheet' ? ' (tableur Excel / CSV)' : ''}</b> · ${im.rep.added.length} ajoutée(s) à l’historique · ${im.rep.present} déjà présente(s)${im.rep.skipped.length ? ` · ${im.rep.skipped.length} non ajoutée(s) :<ul>${im.rep.skipped.map((x) => `<li>${esc(x.no)} — ${esc(x.why)}</li>`).join('')}</ul>` : ''}`}</div>` : ''}
     ${im.url ? `<object class="imppreview" data="${im.url}" type="application/pdf" aria-label="Aperçu du PDF importé"><p><a href="${im.url}" target="_blank" rel="noreferrer">Ouvrir le PDF</a></p></object>` : ''}
     <ul class="implist">${rows.map((s) => `<li class="${s.cancelled ? 'off' : ''}"><div><b>${s.no}</b> <span class="badge${s.cancelled ? ' off' : unpaid(s) ? ' warn' : ''}">${esc(saleStatus(s))}</span><small>${s.before || s.time} · ${esc(shopName(s.shop))} · ${esc(s.by)} · ${esc(payText(s))}</small>
       <small class="art">${s.lines.map((l) => l.q + ' × ' + esc(prod(l.id).name)).join(', ')}</small>${s.note ? `<small>${esc(s.note)}</small>` : ''}</div>
@@ -1557,7 +1600,9 @@ document.addEventListener('click', (e) => {
   else if ('edsave' in d) edSave();
   else if ('salespdf' in d) runPdf(() => salesPdf(shopSalesAll().filter(isToday), `Ventes du ${todayFr()} — ${state.shop === 'all' ? 'toutes les boutiques' : shopName(state.shop)}`), `ventes-${new Date().toISOString().slice(0, 10)}.pdf`);
   else if (d.salepdf) { const s = state.sales.find((x) => x.no === d.salepdf); if (s) runPdf(() => receiptPdf(s), `recu-${s.no}.pdf`); }
-  else if ('imppdf' in d) { const im = state.imported, rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean); runPdf(() => salesPdf(rows, 'Ventes (PDF importé, mis à jour)'), im.name.replace(/\.pdf$/i, '') + '-modifie.pdf'); }
+  else if ('imppdf' in d) { const im = state.imported, rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean); runPdf(() => salesPdf(rows, 'Ventes (PDF importé, mis à jour)'), im.name.replace(/\.(pdf|xlsx|csv)$/i, '') + '-modifie.pdf'); }
+  else if ('impxlsx' in d) { const im = state.imported, rows = im.nos.map((no) => state.sales.find((s) => s.no === no)).filter(Boolean); salesXlsx(rows, im.name.replace(/\.(pdf|xlsx|csv)$/i, '') + '-modifie.xlsx'); }
+  else if ('salesxlsx' in d) salesXlsx(shopSalesAll().filter(isToday), `ventes-${new Date().toISOString().slice(0, 10)}.xlsx`);
   else if ('impclose' in d) { if (state.imported.url) URL.revokeObjectURL(state.imported.url); state.imported = null; render(); }
 });
 document.addEventListener('input', (e) => {
@@ -1607,7 +1652,7 @@ function expensesCard() {
 function viewVentes() {
   const f = dayFigures(shopSales(), shopExpenses()), cash = sum(shopSales().filter((s) => isToday(s) && s.pay === 'cash'));
   return `<div class="page">
-    <div class="phead"><div><h1>Mes ventes</h1><p>Vos ventes et leurs reçus, à réimprimer si besoin.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-salespdf>${icon('filedown')} Télécharger en PDF</button>${isAdminRole() ? `<label class="btn" for="pdf-import" style="cursor:pointer">${icon('fileup')} Importer un PDF</label><input id="pdf-import" type="file" accept="application/pdf,.pdf" class="sr-only">` : ''}<button type="button" class="btn" data-settings>${icon('printer')} Réglages imprimante</button><button type="button" class="btn green" data-go="caisse">${icon('plus')} Nouvelle vente</button></div></div>
+    <div class="phead"><div><h1>Mes ventes</h1><p>Vos ventes et leurs reçus, à réimprimer si besoin.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-salespdf>${icon('filedown')} Télécharger en PDF</button><button type="button" class="btn" data-salesxlsx>${icon('filedown')} Télécharger en Excel</button>${isAdminRole() ? `<label class="btn" for="pdf-import" style="cursor:pointer">${icon('fileup')} Importer un PDF ou Excel</label><input id="pdf-import" type="file" accept="application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="sr-only">` : ''}<button type="button" class="btn" data-settings>${icon('printer')} Réglages imprimante</button><button type="button" class="btn green" data-go="caisse">${icon('plus')} Nouvelle vente</button></div></div>
     ${importedCard()}
     ${dayBanner(f, [['Nombre de ventes', f.n], ['Dont espèces', money(cash)]])}
     <p class="credits">Ventes du jour − crédits non payés + anciens crédits réglés − dépenses. La journée va de 7h à 7h le lendemain.</p>
