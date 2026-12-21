@@ -132,6 +132,28 @@ await step('piscine sur le même reçu : 15 × journée + 13 × nuit + 2 Coca', 
   assert.equal(rows[0].total, total);
 });
 
+await step('modification : piscine ajoutée, reçu regroupé (boissons / piscine)', async () => {
+  const [last] = (await db.query(`select id, receipt_number from public.sales order by created_at desc limit 1`)).rows;
+  await page.goto(`${BASE}/admin/sales/${last.id}`);
+  await page.getByRole('button', { name: 'Modifier la vente' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Rechercher un article à ajouter').fill('piscine');
+  await dlg.getByRole('button', { name: 'Ajouter 1 Piscine nuit', exact: true }).click();
+  await dlg.getByLabel('Motif de la modification').fill('Une entrée de nuit en plus');
+  await dlg.getByRole('button', { name: 'Enregistrer la modification' }).click();
+  await page.getByRole('heading', { name: `Vente ${last.receipt_number}-M1` }).waitFor();
+  const [m1] = (await db.query(`select id, total_amount::int as total from public.sales where receipt_number = $1`, [`${last.receipt_number}-M1`])).rows;
+  assert.equal(m1.total, 15 * 50000 + 14 * 70000 + 2 * coca.price);
+  await page.goto(`${BASE}/receipts/${m1.id}`);
+  const r = page.locator('#receipt');
+  await r.getByText('Sous-total Piscine').waitFor();
+  await r.getByText('Sous-total Boissons').waitFor();
+  const text = await r.innerText();
+  assert.ok(text.indexOf('BOISSONS') < text.indexOf('PISCINE'), 'boissons avant piscine');
+  assert.ok(text.includes(new Intl.NumberFormat('fr-FR').format(15 * 50000 + 14 * 70000).replace(/\s/g, '\u202f')) || /1[\s\u202f\u00a0]730[\s\u202f\u00a0]000/.test(text), 'sous-total piscine 1 730 000');
+  await r.screenshot({ path: join(SHOTS, 'recu-groupe.png') });
+});
+
 assert.deepEqual(errors, []);
 await browser.close();
 await db.end();

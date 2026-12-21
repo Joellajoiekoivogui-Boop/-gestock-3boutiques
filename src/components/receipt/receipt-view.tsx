@@ -1,6 +1,7 @@
 import type { ReceiptFormat } from '@/lib/database.types';
 import { formatAmount, formatDateTime, formatMoney } from '@/lib/format';
 import { RECEIPT_STATUS_LABELS } from '@/lib/receipt';
+import { groupLines, groupOf } from '@/lib/receipt-groups';
 import type { ReceiptData } from '@/lib/sales';
 import { cn } from '@/lib/utils';
 import { ReceiptQr } from './receipt-qr';
@@ -22,6 +23,13 @@ export function ReceiptView({ data, format }: { data: ReceiptData; format: Recei
   const thermal = format !== 'a4';
   const money = (v: number) => formatMoney(v, settings.currency);
   const cancelled = sale.sale_status === 'cancelled';
+  // Nourriture ensemble, boissons ensemble, piscine ensemble (intitulés si plusieurs groupes).
+  const groups = groupLines(
+    items,
+    (i) => data.itemGroups?.[i.id] ?? groupOf(null, i.product_name),
+    (i) => Number(i.line_total),
+  );
+  const titled = groups.length > 1;
 
   return (
     <article
@@ -69,19 +77,32 @@ export function ReceiptView({ data, format }: { data: ReceiptData; format: Recei
       <Rule />
 
       {thermal ? (
-        <ul className="space-y-1">
-          {items.map((item) => (
-            <li key={item.id}>
-              <p className="break-words">{item.product_name}</p>
-              <p className="flex justify-between gap-2 tabular-nums">
-                <span>
-                  {item.quantity} x {formatAmount(item.unit_price)}
-                </span>
-                <span>{formatAmount(item.line_total)}</span>
-              </p>
-            </li>
+        <div className="space-y-2">
+          {groups.map((g) => (
+            <section key={g.group} aria-label={titled ? g.label : undefined}>
+              {titled && <p className="text-center font-bold uppercase">— {g.label} —</p>}
+              <ul className="space-y-1">
+                {g.lines.map((item) => (
+                  <li key={item.id}>
+                    <p className="break-words">{item.product_name}</p>
+                    <p className="flex justify-between gap-2 tabular-nums">
+                      <span>
+                        {item.quantity} x {formatAmount(item.unit_price)}
+                      </span>
+                      <span>{formatAmount(item.line_total)}</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              {titled && (
+                <p className="flex justify-between gap-2 font-semibold tabular-nums">
+                  <span>Sous-total {g.label}</span>
+                  <span>{formatAmount(g.total)}</span>
+                </p>
+              )}
+            </section>
           ))}
-        </ul>
+        </div>
       ) : (
         <table className="w-full">
           <thead>
@@ -92,16 +113,33 @@ export function ReceiptView({ data, format }: { data: ReceiptData; format: Recei
               <th className="py-1 text-right font-semibold">Total</th>
             </tr>
           </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id} className="border-b border-black/15">
-                <td className="py-1 pr-2">{item.product_name}</td>
-                <td className="py-1 text-right tabular-nums">{item.quantity}</td>
-                <td className="py-1 text-right tabular-nums">{formatAmount(item.unit_price)}</td>
-                <td className="py-1 text-right tabular-nums">{money(item.line_total)}</td>
-              </tr>
-            ))}
-          </tbody>
+          {groups.map((g) => (
+            <tbody key={g.group}>
+              {titled && (
+                <tr className="bg-black/5">
+                  <th colSpan={4} scope="colgroup" className="py-1 text-left font-bold uppercase">
+                    {g.label}
+                  </th>
+                </tr>
+              )}
+              {g.lines.map((item) => (
+                <tr key={item.id} className="border-b border-black/15">
+                  <td className="py-1 pr-2">{item.product_name}</td>
+                  <td className="py-1 text-right tabular-nums">{item.quantity}</td>
+                  <td className="py-1 text-right tabular-nums">{formatAmount(item.unit_price)}</td>
+                  <td className="py-1 text-right tabular-nums">{money(item.line_total)}</td>
+                </tr>
+              ))}
+              {titled && (
+                <tr>
+                  <td colSpan={3} className="py-1 text-right font-semibold">
+                    Sous-total {g.label}
+                  </td>
+                  <td className="py-1 text-right font-semibold tabular-nums">{money(g.total)}</td>
+                </tr>
+              )}
+            </tbody>
+          ))}
         </table>
       )}
 

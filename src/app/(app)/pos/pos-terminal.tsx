@@ -49,6 +49,7 @@ import { useLastTicket, useQueue } from '@/components/app/offline-sync';
 import { printErrorMessage, printTicket } from '@/lib/thermal/printers';
 import { loadSettings } from '@/lib/thermal/settings';
 import { verifyUrlFor, type TicketData } from '@/lib/thermal/ticket';
+import { groupOf } from '@/lib/receipt-groups';
 import type { SaleInput } from '@/lib/validation';
 import { publishCart } from '@/lib/customer-display';
 import { cn } from '@/lib/utils';
@@ -181,6 +182,11 @@ export function PosTerminal({
     );
   }, [serverProducts, queue, userId]);
   const lastTicket = useLastTicket<TicketData>();
+  // Nourriture / boissons / piscine : regroupées sur le ticket.
+  const groupFor = (productId: string) => {
+    const p = products.find((x) => x.id === productId);
+    return groupOf(categories.find((c) => c.id === p?.categoryId)?.name ?? null, p?.name);
+  };
 
   const money = (value: number) => formatMoney(value, currency);
   const discount = canDiscount ? Number(discountInput || 0) : 0;
@@ -371,7 +377,7 @@ export function PosTerminal({
       date: formatDateTime(new Date().toISOString(), receipt.timezone),
       shopName: receipt.shopName,
       cashierName: receipt.cashierName,
-      lines: lines.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.unitPrice * l.quantity })),
+      lines: ticketLines(lines, groupFor),
       subtotal: totals.subtotal,
       discount: totals.discount,
       total: totals.total,
@@ -433,7 +439,7 @@ export function PosTerminal({
       date: formatDateTime(new Date().toISOString(), receipt.timezone),
       shopName: receipt.shopName,
       cashierName: receipt.cashierName,
-      lines: ticketLines(rows),
+      lines: ticketLines(rows, groupFor),
       subtotal: sub,
       discount: 0,
       total: sub,

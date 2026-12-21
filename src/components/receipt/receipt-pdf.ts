@@ -1,5 +1,6 @@
 // Génération du reçu en PDF dans le navigateur (jsPDF chargé à la demande).
 // Formats : ticket 80 mm, ticket 58 mm (hauteur ajustée au contenu) et A4.
+import { groupLines, groupOf } from '@/lib/receipt-groups';
 import type { ReceiptFormat } from '@/lib/database.types';
 import { formatAmount, formatDateTime, SALE_STATUS_LABELS } from '@/lib/format';
 import { pdfSafe, RECEIPT_STATUS_LABELS } from '@/lib/receipt';
@@ -32,9 +33,19 @@ function receiptOps(data: ReceiptData): Op[] {
   if (data.shopName) ops.push({ kind: 'pair', left: 'Boutique :', right: data.shopName });
   ops.push({ kind: 'pair', left: 'Caissier :', right: sale.cashier_name });
   ops.push({ kind: 'rule' });
-  for (const item of items) {
-    ops.push({ kind: 'text', text: item.product_name, align: 'left' });
-    ops.push({ kind: 'pair', left: `${item.quantity} x ${amount(item.unit_price)}`, right: amount(item.line_total) });
+  // Nourriture ensemble, boissons ensemble, piscine ensemble.
+  const groups = groupLines(
+    items,
+    (i) => data.itemGroups?.[i.id] ?? groupOf(null, i.product_name),
+    (i) => Number(i.line_total),
+  );
+  for (const g of groups) {
+    if (groups.length > 1) ops.push({ kind: 'text', text: `— ${g.label.toUpperCase()} —`, align: 'center', bold: true });
+    for (const item of g.lines) {
+      ops.push({ kind: 'text', text: item.product_name, align: 'left' });
+      ops.push({ kind: 'pair', left: `${item.quantity} x ${amount(item.unit_price)}`, right: amount(item.line_total) });
+    }
+    if (groups.length > 1) ops.push({ kind: 'pair', left: `Sous-total ${g.label}`, right: amount(g.total), bold: true });
   }
   ops.push({ kind: 'rule' });
   ops.push({ kind: 'pair', left: 'Sous-total :', right: money(sale.subtotal) });

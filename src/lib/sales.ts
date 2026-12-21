@@ -1,5 +1,6 @@
 import 'server-only';
 import type { RefundRow, SaleItemRow, SaleRow, SettingsRow } from '@/lib/database.types';
+import { groupOf, type ReceiptGroup } from '@/lib/receipt-groups';
 import { shopNames } from '@/lib/shop';
 import { createClient } from '@/lib/supabase/server';
 
@@ -13,6 +14,8 @@ export type ReceiptData = {
   >;
   /** Boutique où la vente a été faite (null si la base n'a pas de boutiques). */
   shopName: string | null;
+  /** Groupe de chaque ligne (id de ligne → nourriture / boissons / piscine). */
+  itemGroups?: Record<string, ReceiptGroup>;
 };
 
 const DEFAULT_SETTINGS: ReceiptData['settings'] = {
@@ -50,9 +53,21 @@ export async function getSaleDetails(id: string): Promise<ReceiptData | null> {
   if (error) throw new Error(error.message);
   if (!sale.data) return null;
 
+  // Catégorie des articles vendus : nourriture, boissons et piscine regroupées sur le reçu.
+  const productIds = [...new Set((items.data ?? []).map((i) => i.product_id).filter((x): x is string => !!x))];
+  const cats = productIds.length
+    ? await supabase.from('products').select('id, categories(name)').in('id', productIds)
+    : { data: [] as { id: string; categories: unknown }[] };
+  const catOf = new Map(
+    (cats.data ?? []).map((p) => [p.id, (p.categories as { name: string } | null)?.name ?? null] as const),
+  );
+  const itemGroups: Record<string, ReceiptGroup> = {};
+  for (const i of items.data ?? []) itemGroups[i.id] = groupOf(i.product_id ? catOf.get(i.product_id) : null, i.product_name);
+
   return {
     sale: sale.data,
     items: items.data ?? [],
+    itemGroups,
     refunds: (refunds.data ?? []).map(({ profiles, ...refund }) => ({
       ...refund,
       user_name: (profiles as { full_name: string } | null)?.full_name ?? null,

@@ -148,6 +148,7 @@ tr.off td { opacity: .55; } tr.off td b { text-decoration: line-through; }
 .edlines { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; }
 .edlines li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .edlines li:first-child { border-top: 0; } .edlines li div { min-width: 0; } .edlines li b { display: block; } .edlines small { color: var(--muted-ink); }
+.edlines li.edgrp { display: block; padding: 6px 12px; background: var(--muted); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-ink); }
 @media (max-width: 480px) { .edlines li { flex-wrap: wrap; } .edq .qin { width: 52px; } .edq .btn { padding: 0 8px; } }
 .edq { display: inline-flex; align-items: center; gap: 6px; flex: none; } .edq .qin { width: 64px; height: 40px; text-align: center; border: 1px solid var(--input); border-radius: 999px; font: inherit; font-weight: 700; background: var(--card); color: inherit; } .edq .btn { min-height: 40px; padding: 0 10px; } .edq > b { min-width: 24px; text-align: center; }
 .edsearch { position: relative; } .edsearch input { width: 100%; min-height: 46px; border: 1px solid var(--border); border-radius: 12px; padding: 0 14px; font: inherit; }
@@ -589,6 +590,12 @@ function addMovement(p, type, qty, reason) {
   PRODUCTS.push({ id: `d-${shop}-${cat}${i}`, shop, name, cat, price, stock: null, desc: '', icon: CATS.find((c) => c.id === cat).icon }))));
 [['Piscine journée', 50000, 'Entrée de 12h à 18h'], ['Piscine nuit', 70000, 'Entrée de 20h à minuit']].forEach(([name, price, desc], i) =>
   PRODUCTS.push({ id: 'pi' + i, shop: 'np2', name, cat: 'pi', price, stock: null, desc, icon: 'waves' }));
+// Reçu : nourriture ensemble, boissons ensemble, piscine ensemble (intitulés et sous-totaux
+// seulement quand le reçu mélange plusieurs groupes).
+const LINE_GROUPS = [['food', 'Nourriture'], ['drinks', 'Boissons'], ['pool', 'Piscine']];
+const lineGroup = (l) => { const c = prod(l.id).cat; return c === 'pi' ? 'pool' : ['bb', 'bx', 'lj', 'lq', 'bo'].includes(c) ? 'drinks' : 'food'; };
+const groupedLines = (lines) => LINE_GROUPS.map(([g, label]) => { const ls = lines.filter((l) => lineGroup(l) === g); return { g, label, lines: ls, total: ls.reduce((n, l) => n + prod(l.id).price * l.q, 0) }; }).filter((x) => x.lines.length);
+const sortByGroup = (lines) => groupedLines(lines).flatMap((x) => x.lines);
 const PAYMENTS = [['cash', 'Espèces'], ['om', 'Orange Money'], ['credit', 'Crédit'], ['other', 'Autre']];
 // « Autre » = paiement en deux parties : une partie en espèces maintenant,
 // le reste en Orange Money ou à crédit (dette). sale.parts = [{ m, a }, { m, a }].
@@ -800,7 +807,7 @@ function showReceipt(sale) {
       <img src="demo-logo.jpg" alt="Massagui et Fils" style="display:block;width:150px;max-width:70%;height:auto;margin:0 auto 6px">
       <b style="display:block;text-align:center">MASSAGUI FILS SARL.U</b><hr><div class="row"><span>Boutique</span><span>${esc(shopName(sale.shop))}</span></div><hr>
       ${sale.previous ? `<b style="display:block">Déjà payé (${sale.previous.no})</b>${sale.previous.lines.map((l) => `<div class="row"><span>${l.q} x ${esc(prod(l.id).name)}</span><span>${fmt(prod(l.id).price * l.q)}</span></div>`).join('')}<hr><b style="display:block">Ajout</b>` : ''}
-      ${sale.lines.map((l) => `<div>${esc(prod(l.id).name)}</div><div class="row"><span>${l.q} x ${fmt(prod(l.id).price)}</span><span>${fmt(prod(l.id).price * l.q)}</span></div>`).join('')}
+      ${((gs) => gs.map((gr) => `${gs.length > 1 ? `<b style="display:block;text-align:center;margin-top:6px">— ${gr.label.toUpperCase()} —</b>` : ''}${gr.lines.map((l) => `<div>${esc(prod(l.id).name)}</div><div class="row"><span>${l.q} x ${fmt(prod(l.id).price)}</span><span>${fmt(prod(l.id).price * l.q)}</span></div>`).join('')}${gs.length > 1 ? `<div class="row"><b>Sous-total ${gr.label}</b><b>${fmt(gr.total)}</b></div>` : ''}`).join(''))(groupedLines(sale.lines))}
       <hr>${sale.previous ? `<div class="row"><span>Ajout</span><span>${money(sale.total)}</span></div><div class="row"><span>Déjà payé</span><span>${money(sale.previous.total)}</span></div><div class="row"><b>TOTAL GÉNÉRAL</b><b>${money(sale.previous.total + sale.total)}</b></div>` : `<div class="row"><b>TOTAL</b><b>${money(sale.total)}</b></div>`}${payParts(sale).map((x) => `<div class="row"><span>${sale.pay === 'other' ? (x.m === 'credit' ? 'Reste à crédit' : PART_LABEL[x.m]) : 'Paiement'}</span><span>${sale.pay === 'other' ? fmt(x.a) : esc(payLabel(sale.pay))}</span></div>`).join('')}${sale.customer ? `<div class="row"><span>Client</span><span>${esc(sale.customer)}</span></div><div class="row"><b>Reste à payer</b><b>${money(creditPart(sale))}</b></div>` : ''}
       <hr><div style="display:flex;align-items:center;gap:10px"><div class="qrbox">${qrSvg(receiptUrl(sale), 3)}</div><span style="font-size:12px">Scannez pour vérifier ce reçu.</span></div>
     </div>
@@ -956,7 +963,8 @@ async function ticketCanvas(sale, S = printSettings) {
   pair(sale.isNote ? 'Note' : 'Reçu', sale.no); if (sale.previous) pair('Suite du reçu', sale.previous.no);
   pair('Date', `${new Date().toLocaleDateString('fr-FR')} ${sale.time}`); if (S.showCashier) pair('Caissier', sale.by);
   hr();
-  const rows = (ls) => ls.forEach((l) => { const p = prod(l.id); left(p.name, 23, true); pair(`   ${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q)); y += 2; });
+  const rows0 = (ls) => ls.forEach((l) => { const p = prod(l.id); left(p.name, 23, true); pair(`   ${l.q} x ${fmt(p.price)}`, fmt(p.price * l.q)); y += 2; });
+  const rows = (ls) => { const gs = groupedLines(ls); if (gs.length < 2) return rows0(ls); gs.forEach((gr, i) => { if (i) y += 6; center(`— ${gr.label.toUpperCase()} —`, 22, true); rows0(gr.lines); pair(`Sous-total ${gr.label}`, fmt(gr.total), 20, true); }); };
   if (sale.previous) { left(`Déjà payé (${sale.previous.no})`, 20, true); rows(sale.previous.lines); hr(); left('Ajout', 20, true); }
   rows(sale.lines);
   hr();
@@ -1302,6 +1310,8 @@ function edRender() {
   const total = ed.lines.reduce((t, l) => t + prod(l.id).price * l.q, 0);
   const q = ed.q.trim().toLowerCase();
   const found = q ? PRODUCTS.filter((p) => p.shop === ed.shop && p.name.toLowerCase().includes(q)).slice(0, 8) : [];
+  ed.lines = sortByGroup(ed.lines);   // nourriture, boissons puis piscine, comme sur le reçu
+  const multi = groupedLines(ed.lines).length > 1;
   const pays = PAYMENTS.filter(([c]) => c === 'cash' || c === 'om' || (c === 'credit' && old && old.customerId));
   const focus = document.activeElement && document.activeElement.id === 'ed-q' ? document.activeElement.selectionStart : null;
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="ed-title"><div class="dialog edit">
@@ -1309,7 +1319,7 @@ function edRender() {
     <p style="color:var(--muted-ink);font-size:14px">${old ? `La vente ${old.no} sera annulée et remplacée par une vente corrigée (même heure, même caissier). Le stock est corrigé et la modification reste dans l’historique.` : ed.from ? `Reçu reconnu${ed.from.date ? ' (' + esc(ed.from.date) + (ed.from.by ? ', ' + esc(ed.from.by) : '') + ')' : ''} : changez les quantités, retirez ou ajoutez des articles, puis enregistrez. Rien n’est enregistré avant.` : 'La vente est enregistrée maintenant (stock et chiffre du jour), puis ajoutée au PDF.'}</p></div>
     ${ed.from && ed.from.unknown.length ? `<p role="status" style="background:#fdecea;color:#8a1c12;border-radius:12px;padding:10px 12px;font-size:14px">Introuvable(s) dans cette boutique, non repris : ${esc(ed.from.unknown.join(', '))}. Ajoutez l’article correspondant ci-dessous si besoin.</p>` : ''}
     ${old ? '' : `<label class="edfield">Boutique<select id="ed-shop">${SHOPS.map((x) => `<option value="${x.id}" ${x.id === ed.shop ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}
-    <ul class="edlines">${ed.lines.length ? ed.lines.map((l, i) => { const p = prod(l.id); return `<li><div><b>${esc(p.name)}</b><small>${fmt(p.price)} × ${l.q} = ${money(p.price * l.q)}</small></div>
+    <ul class="edlines">${ed.lines.length ? ed.lines.map((l, i) => { const p = prod(l.id), gh = multi && (i === 0 || lineGroup(ed.lines[i - 1]) !== lineGroup(l)) ? `<li class="edgrp">${LINE_GROUPS.find(([g]) => g === lineGroup(l))[1]}</li>` : ''; return `${gh}<li><div><b>${esc(p.name)}</b><small>${fmt(p.price)} × ${l.q} = ${money(p.price * l.q)}</small></div>
       <span class="edq"><button type="button" class="btn" data-edline="${i}" data-d="-1" aria-label="Retirer 1 ${esc(p.name)}">${icon('minus')}</button><input class="qin" data-edqty="${i}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" value="${l.q}" aria-label="Quantité de ${esc(p.name)}"><button type="button" class="btn" data-edline="${i}" data-d="1" aria-label="Ajouter 1 ${esc(p.name)}">${icon('plus')}</button><button type="button" class="btn ghost" data-edline="${i}" data-d="x" aria-label="Supprimer ${esc(p.name)}" style="color:var(--danger,#b42318)">${icon('trash')}</button></span></li>`; }).join('') : '<li class="empty2">Aucun article : ajoutez-en ci-dessous.</li>'}</ul>
     <div class="edsearch"><input id="ed-q" type="search" placeholder="Ajouter un article : tapez son nom…" autocomplete="off" value="${esc(ed.q)}" aria-label="Rechercher un article à ajouter">
       ${found.length ? `<ul>${found.map((p) => `<li><button type="button" data-edadd="${p.id}"><span>${esc(p.name)}</span><small>${fmt(p.price)}</small></button></li>`).join('')}</ul>` : ''}</div>
@@ -1409,7 +1419,11 @@ async function receiptPdf(s) {
     .forEach(([k, v], i) => { doc.text(pdfTxt(k + ' :'), 20, 48 + i * 6); doc.text(pdfTxt(v), 60, 48 + i * 6); });
   doc.autoTable({
     startY: 52 + 8 * 6, head: [['Désignation', 'Qté', 'Prix unitaire', 'Total']],
-    body: s.lines.map((l) => [prod(l.id).name, l.q, fmt(prod(l.id).price), fmt(prod(l.id).price * l.q)].map(pdfTxt)),
+    body: ((gs) => gs.flatMap((gr) => [
+      ...(gs.length > 1 ? [[{ content: pdfTxt(gr.label.toUpperCase()), colSpan: 4, styles: { fontStyle: 'bold', fillColor: [235, 236, 238] } }]] : []),
+      ...gr.lines.map((l) => [prod(l.id).name, l.q, fmt(prod(l.id).price), fmt(prod(l.id).price * l.q)].map(pdfTxt)),
+      ...(gs.length > 1 ? [['', '', { content: pdfTxt('Sous-total ' + gr.label), styles: { fontStyle: 'bold' } }, { content: pdfTxt(fmt(gr.total)), styles: { fontStyle: 'bold' } }]] : []),
+    ]))(groupedLines(s.lines)),
     foot: [['', '', 'TOTAL', pdfTxt(money(s.total))]],
     styles: { fontSize: 10 }, headStyles: { fillColor: [17, 17, 17] }, footStyles: { fillColor: [235, 236, 238], textColor: 0, fontStyle: 'bold' },
     columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } }, margin: { left: 20, right: 20 },

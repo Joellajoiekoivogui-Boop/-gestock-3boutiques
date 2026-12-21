@@ -5,9 +5,10 @@
 //   nouvelles lignes sont encaissées, le ticket reprend tout.
 // Gardées dans le navigateur : elles marchent sans internet. Une note ne
 // réserve pas de stock ; la vente est validée par le serveur à l'encaissement.
+import type { ReceiptGroup } from '@/lib/receipt-groups';
 import type { CartLine } from '@/lib/cart';
 
-export type TicketLine = { name: string; quantity: number; unitPrice: number; lineTotal: number };
+export type TicketLine = { name: string; quantity: number; unitPrice: number; lineTotal: number; group?: ReceiptGroup };
 
 /** Vente déjà encaissée que l'on complète. */
 export type PreviousSale = { receiptNumber: string; lines: TicketLine[]; total: number };
@@ -81,6 +82,6 @@ export function saleNoteFor(tab: Pick<OpenTab, 'label' | 'previous'> | null): st
 }
 
 /** Lignes du panier en lignes de ticket. */
-export function ticketLines(lines: CartLine[]): TicketLine[] {
-  return lines.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.unitPrice * l.quantity }));
+export function ticketLines(lines: CartLine[], groupFor?: (productId: string) => ReceiptGroup): TicketLine[] {
+  return lines.map((l) => ({ name: l.name, quantity: l.quantity, unitPrice: l.unitPrice, lineTotal: l.unitPrice * l.quantity, group: groupFor?.(l.productId) }));
 }

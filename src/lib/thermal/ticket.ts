@@ -9,6 +9,7 @@ import { RECEIPT_STATUS_LABELS } from '@/lib/receipt';
 import type { PreviousSale } from '@/lib/open-tabs';
 import type { ReceiptData } from '@/lib/sales';
 import type { PrintSettings } from './settings';
+import { groupLines, groupOf, type ReceiptGroup } from '@/lib/receipt-groups';
 
 export type TicketData = {
   name: string;
@@ -17,7 +18,8 @@ export type TicketData = {
   date: string;
   shopName: string | null;
   cashierName: string;
-  lines: { name: string; quantity: number; unitPrice: number; lineTotal: number }[];
+  /** group : nourriture / boissons / piscine (lignes regroupées sur le ticket). */
+  lines: { name: string; quantity: number; unitPrice: number; lineTotal: number; group?: ReceiptGroup }[];
   subtotal: number;
   discount: number;
   total: number;
@@ -50,6 +52,7 @@ export function ticketFromReceipt(data: ReceiptData): TicketData {
     shopName: data.shopName,
     cashierName: sale.cashier_name,
     lines: items.map((i) => ({
+      group: data.itemGroups?.[i.id] ?? groupOf(null, i.product_name),
       name: i.product_name,
       quantity: Number(i.quantity),
       unitPrice: Number(i.unit_price),
@@ -177,12 +180,24 @@ export async function ticketCanvas(t: TicketData, S: PrintSettings): Promise<HTM
   pair('Date', t.date);
   if (S.showCashier) pair('Caissier', t.cashierName);
   hr();
-  const printLines = (rows: TicketData['lines']) => {
+  const printRows = (rows: TicketData['lines']) => {
     for (const l of rows) {
       left(l.name, 23, true);
       pair(`   ${l.quantity} x ${formatAmount(l.unitPrice)}`, formatAmount(l.lineTotal));
       y += 2;
     }
+  };
+  // Nourriture ensemble, boissons ensemble, piscine ensemble (intitulé + sous-total
+  // seulement quand le ticket mélange plusieurs groupes).
+  const printLines = (rows: TicketData['lines']) => {
+    const groups = groupLines(rows, (l) => l.group ?? groupOf(null, l.name), (l) => l.lineTotal);
+    if (groups.length < 2) return printRows(rows);
+    groups.forEach((gr, i) => {
+      if (i) y += 6;
+      center(`— ${gr.label.toUpperCase()} —`, 22, true);
+      printRows(gr.lines);
+      pair(`Sous-total ${gr.label}`, formatAmount(gr.total), 20, true);
+    });
   };
   if (t.previous) {
     left(`Déjà payé (${t.previous.receiptNumber})`, 20, true);
