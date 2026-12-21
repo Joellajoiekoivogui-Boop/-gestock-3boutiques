@@ -529,6 +529,8 @@ const CATS = [
   // Carte des boissons (menu du restaurant MassaGui et Fils).
   { id: 'bb', name: 'Boissons en bouteilles', tone: 3, icon: 'bottle' }, { id: 'bx', name: 'Boissons en boîtes', tone: 6, icon: 'can' },
   { id: 'lj', name: 'Lait et jus', tone: 5, icon: 'milk' }, { id: 'lq', name: 'Liqueurs', tone: 4, icon: 'wine' },
+  // Entrées piscine (Nabele Plus 2) : à mettre sur le même reçu que le reste (ex. 15 × Piscine journée).
+  { id: 'pi', name: 'Piscine', tone: 6, icon: 'waves' },
 ];
 // Menu du restaurant : boissons, prix en GNF (mêmes prix dans les deux boutiques).
 const DRINKS = {
@@ -585,6 +587,8 @@ function addMovement(p, type, qty, reason) {
 ].forEach(([name, cat, price, stock, desc, icon], i) => PRODUCTS.push({ id: 'q' + i, shop: 'np2', name, cat, price, stock, desc, icon }));
 ['np1', 'np2'].forEach((shop) => Object.entries(DRINKS).forEach(([cat, rows]) => rows.forEach(([name, price], i) =>
   PRODUCTS.push({ id: `d-${shop}-${cat}${i}`, shop, name, cat, price, stock: null, desc: '', icon: CATS.find((c) => c.id === cat).icon }))));
+[['Piscine journée', 50000, 'Entrée de 12h à 18h'], ['Piscine nuit', 70000, 'Entrée de 20h à minuit']].forEach(([name, price, desc], i) =>
+  PRODUCTS.push({ id: 'pi' + i, shop: 'np2', name, cat: 'pi', price, stock: null, desc, icon: 'waves' }));
 const PAYMENTS = [['cash', 'Espèces'], ['om', 'Orange Money'], ['credit', 'Crédit'], ['other', 'Autre']];
 // « Autre » = paiement en deux parties : une partie en espèces maintenant,
 // le reste en Orange Money ou à crédit (dette). sale.parts = [{ m, a }, { m, a }].

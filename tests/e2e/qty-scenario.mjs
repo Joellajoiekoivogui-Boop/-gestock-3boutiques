@@ -99,6 +99,39 @@ await step('vente avec 12 tapé au clavier', async () => {
   assert.equal(Number(r.quantity), 12);
 });
 
+await step('piscine sur le même reçu : 15 × journée + 13 × nuit + 2 Coca', async () => {
+  await page.getByRole('button', { name: /Nouvelle vente/ }).click();
+  const add = async (name, q) => {
+    await page.getByRole('button', { name: new RegExp(`Ajouter ${name}`) }).first().click();
+    const f = page.getByLabel(`Quantité de ${name} (tapez le nombre)`);
+    await f.click();
+    await page.keyboard.type(String(q));
+    await page.keyboard.press('Enter');
+  };
+  await add('Piscine journée', 15);
+  await add('Piscine nuit', 13);
+  await add(coca.name, 2);
+  const cart = page.getByRole('complementary', { name: 'Panier' });
+  const total = 15 * 50000 + 13 * 70000 + 2 * coca.price;
+  await cart.getByText(money(total)).first().waitFor();
+  await page.screenshot({ path: join(SHOTS, 'piscine-recu.png') });
+  await cart.getByRole('button', { name: /Encaisser/ }).click();
+  await page.getByRole('dialog', { name: 'Vente enregistrée' }).waitFor();
+  await page.screenshot({ path: join(SHOTS, 'piscine-recu-ok.png') });
+  const rows = (
+    await db.query(
+      `select p.name, si.quantity::int as q, si.unit_price::int as price, s.total_amount::int as total
+         from public.sale_items si join public.sales s on s.id = si.sale_id join public.products p on p.id = si.product_id
+        where s.id = (select id from public.sales order by created_at desc limit 1) order by p.name`,
+    )
+  ).rows;
+  assert.deepEqual(
+    rows.map((r) => `${r.q} × ${r.name} ${r.price}`),
+    [`2 × ${coca.name} ${coca.price}`, '15 × Piscine journée 50000', '13 × Piscine nuit 70000'],
+  );
+  assert.equal(rows[0].total, total);
+});
+
 assert.deepEqual(errors, []);
 await browser.close();
 await db.end();
