@@ -1,8 +1,9 @@
 -- =============================================================================
--- Entrées PISCINE vendables sur le même reçu que le reste (Nabele Plus 2) :
---   « Piscine journée » 50 000 GNF et « Piscine nuit » 70 000 GNF.
--- Le nombre d'entrées se tape à la caisse (ex. 15 × Piscine journée), ou
--- s'ajoute en modifiant une vente / en complétant un reçu importé.
+-- Entrées PISCINE vendables sur la même facture que le reste :
+--   « Piscine journée » 50 000 GNF et « Piscine nuit » 70 000 GNF,
+-- dans les DEUX boutiques (Nabele Plus 1 et Nabele Plus 2), pour pouvoir les
+-- ajouter sur n'importe quelle facture, aussi en modifiant une vente.
+-- Le nombre d'entrées se tape (ex. 15 × Piscine journée).
 -- AJOUT SEULEMENT, relançable sans risque (rien n'est ajouté deux fois).
 -- Les tickets piscine (page Piscine) ne changent pas.
 -- =============================================================================
@@ -16,14 +17,15 @@ with entrees (name, description, price, sort) as (
     ('Piscine nuit', 'Entrée de 20h à minuit', 70000, 2)
 )
 insert into public.products (name, description, price, category_id, shop_id, is_available, track_stock)
-select e.name, e.description, e.price, c.id, '00000000-0000-4000-8000-000000000002'::uuid, true, false
+select e.name, e.description, e.price, c.id, s.id, true, false
   from entrees e
+  cross join public.shops s
   left join public.categories c on lower(btrim(c.name)) = 'piscine'
- where exists (select 1 from public.shops s where s.id = '00000000-0000-4000-8000-000000000002')
+ where s.id in ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002')
    and not exists (
      select 1 from public.products p
-      where p.shop_id = '00000000-0000-4000-8000-000000000002'
+      where p.shop_id = s.id
         and not p.is_archived
         and lower(btrim(p.name)) = lower(btrim(e.name))
    )
- order by e.sort;
+ order by s.id, e.sort;

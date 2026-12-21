@@ -148,6 +148,7 @@ tr.off td { opacity: .55; } tr.off td b { text-decoration: line-through; }
 .edlines { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; }
 .edlines li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .edlines li:first-child { border-top: 0; } .edlines li div { min-width: 0; } .edlines li b { display: block; } .edlines small { color: var(--muted-ink); }
+.edpool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .edpool .btn { min-height: 40px; padding: 0 12px; font-size: 14px; } .edpool small { color: var(--muted-ink); }
 .edlines li.edgrp { display: block; padding: 6px 12px; background: var(--muted); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-ink); }
 @media (max-width: 480px) { .edlines li { flex-wrap: wrap; } .edq .qin { width: 52px; } .edq .btn { padding: 0 8px; } }
 .edq { display: inline-flex; align-items: center; gap: 6px; flex: none; } .edq .qin { width: 64px; height: 40px; text-align: center; border: 1px solid var(--input); border-radius: 999px; font: inherit; font-weight: 700; background: var(--card); color: inherit; } .edq .btn { min-height: 40px; padding: 0 10px; } .edq > b { min-width: 24px; text-align: center; }
@@ -588,8 +589,9 @@ function addMovement(p, type, qty, reason) {
 ].forEach(([name, cat, price, stock, desc, icon], i) => PRODUCTS.push({ id: 'q' + i, shop: 'np2', name, cat, price, stock, desc, icon }));
 ['np1', 'np2'].forEach((shop) => Object.entries(DRINKS).forEach(([cat, rows]) => rows.forEach(([name, price], i) =>
   PRODUCTS.push({ id: `d-${shop}-${cat}${i}`, shop, name, cat, price, stock: null, desc: '', icon: CATS.find((c) => c.id === cat).icon }))));
-[['Piscine journée', 50000, 'Entrée de 12h à 18h'], ['Piscine nuit', 70000, 'Entrée de 20h à minuit']].forEach(([name, price, desc], i) =>
-  PRODUCTS.push({ id: 'pi' + i, shop: 'np2', name, cat: 'pi', price, stock: null, desc, icon: 'waves' }));
+// Dans les deux boutiques : la piscine peut aller sur n'importe quelle facture.
+['np2', 'np1'].forEach((shop, k) => [['Piscine journée', 50000, 'Entrée de 12h à 18h'], ['Piscine nuit', 70000, 'Entrée de 20h à minuit']].forEach(([name, price, desc], i) =>
+  PRODUCTS.push({ id: 'pi' + (k * 2 + i), shop, name, cat: 'pi', price, stock: null, desc, icon: 'waves' })));
 // Reçu : nourriture ensemble, boissons ensemble, piscine ensemble (intitulés et sous-totaux
 // seulement quand le reçu mélange plusieurs groupes).
 const LINE_GROUPS = [['food', 'Nourriture'], ['drinks', 'Boissons'], ['pool', 'Piscine']];
@@ -1321,6 +1323,7 @@ function edRender() {
     ${old ? '' : `<label class="edfield">Boutique<select id="ed-shop">${SHOPS.map((x) => `<option value="${x.id}" ${x.id === ed.shop ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`}
     <ul class="edlines">${ed.lines.length ? ed.lines.map((l, i) => { const p = prod(l.id), gh = multi && (i === 0 || lineGroup(ed.lines[i - 1]) !== lineGroup(l)) ? `<li class="edgrp">${LINE_GROUPS.find(([g]) => g === lineGroup(l))[1]}</li>` : ''; return `${gh}<li><div><b>${esc(p.name)}</b><small>${fmt(p.price)} × ${l.q} = ${money(p.price * l.q)}</small></div>
       <span class="edq"><button type="button" class="btn" data-edline="${i}" data-d="-1" aria-label="Retirer 1 ${esc(p.name)}">${icon('minus')}</button><input class="qin" data-edqty="${i}" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" value="${l.q}" aria-label="Quantité de ${esc(p.name)}"><button type="button" class="btn" data-edline="${i}" data-d="1" aria-label="Ajouter 1 ${esc(p.name)}">${icon('plus')}</button><button type="button" class="btn ghost" data-edline="${i}" data-d="x" aria-label="Supprimer ${esc(p.name)}" style="color:var(--danger,#b42318)">${icon('trash')}</button></span></li>`; }).join('') : '<li class="empty2">Aucun article : ajoutez-en ci-dessous.</li>'}</ul>
+    ${((pool) => pool.length ? `<div class="edpool" role="group" aria-label="Ajouter la piscine"><b>Piscine :</b>${pool.map((p) => `<button type="button" class="btn" data-edadd="${p.id}" aria-label="Ajouter une entrée ${esc(p.name)}">${icon('plus')} ${esc(p.name)} <small>${fmt(p.price)}</small></button>`).join('')}</div>` : '')(PRODUCTS.filter((p) => p.shop === ed.shop && p.cat === 'pi'))}
     <div class="edsearch"><input id="ed-q" type="search" placeholder="Ajouter un article : tapez son nom…" autocomplete="off" value="${esc(ed.q)}" aria-label="Rechercher un article à ajouter">
       ${found.length ? `<ul>${found.map((p) => `<li><button type="button" data-edadd="${p.id}"><span>${esc(p.name)}</span><small>${fmt(p.price)}</small></button></li>`).join('')}</ul>` : ''}</div>
     <div class="edrow"><label class="edfield">Mode de paiement<select id="ed-pay">${pays.map(([c, l]) => `<option value="${c}" ${c === ed.pay ? 'selected' : ''}>${l}</option>`).join('')}</select></label>

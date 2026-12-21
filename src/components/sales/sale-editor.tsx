@@ -59,6 +59,9 @@ export function SaleEditor({
     return products.filter((p) => p.name.toLowerCase().includes(s)).slice(0, 8);
   }, [q, products]);
 
+  // Entrées piscine : ajout en un geste sur la facture (le nombre se tape ensuite).
+  const pool = useMemo(() => products.filter((p) => /^piscine\b/i.test(p.name.trim())), [products]);
+
   const setLine = (i: number, patch: Partial<EditorLine>) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
@@ -154,6 +157,17 @@ export function SaleEditor({
           </ul>
         )}
       </div>
+
+      {pool.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Ajouter la piscine">
+          <span className="text-sm font-medium">Piscine :</span>
+          {pool.map((p) => (
+            <Button key={p.id} type="button" variant="outline" size="sm" onClick={() => addProduct(p)} aria-label={`Ajouter une entrée ${p.name}`}>
+              <Plus /> {p.name} <span className="text-muted-foreground tabular-nums">{formatAmount(p.price)}</span>
+            </Button>
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Mode de paiement" htmlFor="edit-method">

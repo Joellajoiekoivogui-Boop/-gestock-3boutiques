@@ -137,8 +137,10 @@ await step('modification : piscine ajoutée, reçu regroupé (boissons / piscine
   await page.goto(`${BASE}/admin/sales/${last.id}`);
   await page.getByRole('button', { name: 'Modifier la vente' }).click();
   const dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Rechercher un article à ajouter').fill('piscine');
-  await dlg.getByRole('button', { name: 'Ajouter 1 Piscine nuit', exact: true }).click();
+  // bouton direct « Piscine » de la fenêtre de modification
+  await dlg.getByRole('group', { name: 'Ajouter la piscine' }).getByRole('button', { name: 'Ajouter une entrée Piscine nuit' }).click();
+  const [{ n }] = (await db.query(`select count(*)::int as n from public.products where name in ('Piscine journée', 'Piscine nuit') and not is_archived`)).rows;
+  assert.equal(n, 4, 'piscine dans les deux boutiques');
   await dlg.getByLabel('Motif de la modification').fill('Une entrée de nuit en plus');
   await dlg.getByRole('button', { name: 'Enregistrer la modification' }).click();
   await page.getByRole('heading', { name: `Vente ${last.receipt_number}-M1` }).waitFor();
