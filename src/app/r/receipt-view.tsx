@@ -57,9 +57,11 @@ export function ReceiptView({
           <p className="mt-4 text-sm font-semibold tracking-[0.2em] text-white/80 uppercase">Total</p>
           <p
             className={cn(
-              'font-serif text-[clamp(2rem,11vw,3rem)] leading-tight font-extrabold whitespace-nowrap tabular-nums',
+              'font-serif text-[3rem] leading-tight font-extrabold whitespace-nowrap tabular-nums',
               verdict === 'cancelled' && 'line-through decoration-red-400',
             )}
+            // Taille adaptée à la longueur : un gros total (« 1 690 000 GNF ») tient sur un téléphone.
+            style={{ fontSize: `min(3rem, ${(90 / Math.max(1, total.length)).toFixed(1)}vw)` }}
           >
             {total}
           </p>

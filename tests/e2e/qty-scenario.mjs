@@ -132,6 +132,20 @@ await step('piscine sur le même reçu : 15 × journée + 13 × nuit + 2 Coca', 
   assert.equal(rows[0].total, total);
 });
 
+await step('QR du reçu : tous les noms affichés, total lisible sur téléphone', async () => {
+  const [last] = (await db.query(`select id from public.sales order by created_at desc limit 1`)).rows;
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await phone.goto(`${BASE}/r/${last.id}`);
+  const main = phone.getByRole('main');
+  for (const n of [coca.name, 'Piscine journée', 'Piscine nuit']) await main.getByText(n, { exact: true }).first().waitFor();
+  const overflow = await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  assert.equal(overflow, false, 'la page déborde');
+  const clipped = await phone.evaluate(() => [...document.querySelectorAll('p')].some((p) => p.scrollWidth > p.clientWidth + 1));
+  assert.equal(clipped, false, 'un texte est coupé');
+  await phone.screenshot({ path: join(SHOTS, 'qr-recu-app.png'), fullPage: true });
+  await phone.close();
+});
+
 await step('modification : piscine ajoutée, reçu regroupé (boissons / piscine)', async () => {
   const [last] = (await db.query(`select id, receipt_number from public.sales order by created_at desc limit 1`)).rows;
   await page.goto(`${BASE}/admin/sales/${last.id}`);

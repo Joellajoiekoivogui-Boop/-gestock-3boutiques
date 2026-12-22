@@ -598,6 +598,8 @@ const LINE_GROUPS = [['food', 'Nourriture'], ['drinks', 'Boissons'], ['pool', 'P
 const lineGroup = (l) => { const c = prod(l.id).cat; return c === 'pi' ? 'pool' : ['bb', 'bx', 'lj', 'lq', 'bo'].includes(c) ? 'drinks' : 'food'; };
 const groupedLines = (lines) => LINE_GROUPS.map(([g, label]) => { const ls = lines.filter((l) => lineGroup(l) === g); return { g, label, lines: ls, total: ls.reduce((n, l) => n + prod(l.id).price * l.q, 0) }; }).filter((x) => x.lines.length);
 const sortByGroup = (lines) => groupedLines(lines).flatMap((x) => x.lines);
+// Catalogue d'origine (le même est recopié dans recu.html, la page du QR code).
+const BUILTIN = new Map(PRODUCTS.map((p) => [p.id, p.name + '|' + p.price]));
 const PAYMENTS = [['cash', 'Espèces'], ['om', 'Orange Money'], ['credit', 'Crédit'], ['other', 'Autre']];
 // « Autre » = paiement en deux parties : une partie en espèces maintenant,
 // le reste en Orange Money ou à crédit (dette). sale.parts = [{ m, a }, { m, a }].
@@ -839,11 +841,15 @@ function receiptUrl(sale) {
   const d = new Date(), pad = (v) => String(v).padStart(2, '0');
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${String(sale.time || '0000').replace(':', '')}`;
   const pay = sale.pay === 'other' && sale.parts ? sale.parts.map((x) => PAY_CODE[x.m] + x.a).join('') : (PAY_CODE[sale.pay] || 'c');
-  const items = sale.lines.map((l) => `${l.id}x${l.q}`).join('-');
+  // Article connu de recu.html : son code suffit. Article créé ou prix changé dans Produits :
+  // le nom et le prix voyagent dans le QR, pour que TOUS les noms s'affichent au scan.
+  const enc = (t) => encodeURIComponent(t).replace(/[.\-~!'()*_]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  // Séparateur « , » (les codes des boissons contiennent des « - ») ; la virgule de tête marque ce format.
+  const items = ',' + sale.lines.map((l) => { const p = prod(l.id); return BUILTIN.get(l.id) === p.name + '|' + p.price ? `${l.id}x${l.q}` : `${l.id}x${l.q}~${p.price}~${enc(p.name)}`; }).join(',');
   const fields = [sale.no, sale.total, stamp, SHOPS.findIndex((x) => x.id === sale.shop), pay, items];
   // Page autonome « recu.html » : elle montre seulement le reçu (pas la caisse), sur n'importe quel téléphone.
   // Données après « ? » (et non « # ») : certains lecteurs de QR suppriment ce qui suit « # ».
-  return new URL('recu.html', location.href.split('#')[0].split('?')[0]).href + '?v=' + fields.join('.');
+  return new URL('recu.html', location.href.split('#')[0].split('?')[0]).href + '?v=' + fields.join('.').replace(/%/g, '%25');
 }
 function makeQr(text) { const q = qrcode(0, 'L'); q.addData(text, 'Byte'); q.make(); return q; }
 const qrSvg = (text, cell) => makeQr(text).createSvgTag({ cellSize: cell, margin: cell * 2, scalable: true });
