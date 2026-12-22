@@ -61,7 +61,8 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
   const font = (px: number, bold?: boolean) => {
     g.font = `${bold || S.bold ? 'bold ' : ''}${Math.round(px * k)}px Arial, Helvetica, sans-serif`;
   };
-  const step = (px: number) => Math.round(px * k * 1.25);
+  // Ticket court : même mise en page, interlignes serrés, logo / date / QR plus petits.
+  const step = (px: number) => Math.round(px * k * 1.1);
   const center = (text: string, px: number, bold?: boolean) => {
     font(px, bold);
     g.textAlign = 'center';
@@ -77,7 +78,7 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
       if (g.measureText(text).width <= W - 2 * M) break;
     }
     g.fillText(text, W / 2, y);
-    y += Math.round(px * 1.15);
+    y += Math.round(px * 1.05);
   };
   const pair = (a: string, b: string) => {
     font(20);
@@ -88,39 +89,38 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
     y += step(20);
   };
   const hr = () => {
-    y += 4;
+    y += 3;
     for (let x = M; x < W - M; x += 10) g.fillRect(x, y, 6, 2);
-    y += 10;
+    y += 6;
   };
 
   // Logo toujours imprimé sur le ticket de piscine (même si désactivé pour les reçus).
   {
     const img = await logoReady();
     if (img) {
-      g.imageSmoothingEnabled = false;
-      const lw = Math.min(img.naturalWidth, W);
+      // Logo à moitié de sa taille (le ticket est ensuite remis en noir et blanc).
+      const lw = Math.round(Math.min(img.naturalWidth, W) * 0.5);
       const lh = Math.round((img.naturalHeight * lw) / img.naturalWidth);
       g.drawImage(img, Math.round((W - lw) / 2), y, lw, lh);
-      g.imageSmoothingEnabled = true;
-      y += lh + 6;
+      y += lh + 2;
     }
   }
-  center(t.shopName, 24, true);
-  center('TICKET PISCINE', 30, true);
+  center(t.shopName, 22, true);
+  center('TICKET PISCINE', 28, true);
   hr();
   // Formule en blanc sur noir.
   font(40, true);
-  const bandH = Math.round(40 * k * 1.35);
+  const bandH = Math.round(40 * k * 1.2);
   g.fillRect(M, y, W - 2 * M, bandH);
   g.fillStyle = '#fff';
   g.textAlign = 'center';
   g.fillText(plainText(t.label.toUpperCase()), W / 2, y + Math.round(bandH * 0.15), W - 2 * M - 8);
   g.fillStyle = '#000';
-  y += bandH + 10;
+  y += bandH + 6;
   const d = poolDateParts(t.day);
-  center(d.weekday.toUpperCase(), 28, true);
-  big(d.short, S.paper === 80 ? 110 : 76);
-  center(`Valable ${POOL_HOURS[t.kind]}`, 26, true);
+  center(d.weekday.toUpperCase(), 26, true);
+  big(d.short, S.paper === 80 ? 92 : 66);
+  center(`Valable ${POOL_HOURS[t.kind]}`, 24, true);
   hr();
   pair('Prix', formatMoney(t.unitPrice, t.currency));
   pair('Ticket', `${t.number}  (${t.index}/${t.count})`);
@@ -129,16 +129,16 @@ export async function poolTicketCanvas(t: PoolTicket, S: PrintSettings): Promise
   pair('Caissier', t.cashier);
   hr();
   if (t.verifyUrl) {
-    // QR toujours imprimé : gros carrés, lisibles malgré la bavure de l'impression thermique.
+    // QR toujours imprimé (5 points par carré : lisible et compact).
     const q = makeQr(t.verifyUrl);
     const n = q.getModuleCount();
-    const cell = Math.max(3, Math.min(Math.max(4, Math.min(8, Math.floor(300 / (n + 4)))), Math.floor((W - 2 * M) / (n + 4))));
+    const cell = Math.max(3, Math.min(5, Math.floor((W - 2 * M) / (n + 4))));
     const size = n * cell;
     const x0 = Math.round((W - size) / 2);
     y += cell;
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(x0 + c * cell, y + r * cell, cell, cell);
     y += size + cell;
-    center('Scannez pour vérifier ce ticket', 18);
+    center('Scannez pour vérifier ce ticket', 17);
     hr();
   }
   center('À présenter à l’entrée de la piscine', 18);
