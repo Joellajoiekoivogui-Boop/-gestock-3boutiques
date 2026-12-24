@@ -18,6 +18,7 @@ import {
   Users,
   UtensilsCrossed,
   Waves,
+  BedDouble,
 } from 'lucide-react';
 import type { ProfileRow } from '@/lib/database.types';
 import { can, isAdmin } from '@/lib/permissions';
@@ -56,6 +57,8 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
     items.push({ href: '/pos/mot-de-passe', label: 'Mon mot de passe', icon: KeyRound });
     // Tickets de piscine : seulement les caissiers de Nabele Plus 2.
     if (profile.shop_id === POOL_SHOP_ID) items.push({ href: '/pos/piscine', label: 'Piscine', icon: Waves });
+    // Chambres (hôtel) : même boutique, Nabele Plus 2.
+    if (profile.shop_id === POOL_SHOP_ID) items.push({ href: '/pos/chambres', label: 'Chambres', icon: BedDouble });
     return [{ title: 'Vente', items }];
   }
 
@@ -68,6 +71,7 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
   vente.push({ href: '/credits', label: 'Crédits', icon: NotebookPen });
   vente.push({ href: '/pos/achats', label: 'Achats à effectuer', icon: ListChecks });
   vente.push({ href: '/pos/piscine', label: 'Piscine', icon: Waves });
+  vente.push({ href: '/pos/chambres', label: 'Chambres', icon: BedDouble });
 
   if (admin) {
     sections.push({ title: 'Pilotage', items: [{ href: '/admin/dashboard', label: 'Tableau de bord', icon: LayoutDashboard }] });
@@ -100,7 +104,7 @@ export function navFor(profile: ProfileLike, screens?: readonly string[] | null)
 // Barre du haut : les onglets du travail quotidien, le reste sous « Gestion ».
 // « Produits » en accès direct : renommer, changer le prix, ajouter la photo.
 const PRIMARY_HREFS = ['/pos', '/pos/sales', '/admin/sales', '/credits', '/admin/products', '/admin/dashboard'];
-const CASHIER_PRIMARY = ['/pos', '/pos/piscine', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture', '/credits'];
+const CASHIER_PRIMARY = ['/pos', '/pos/piscine', '/pos/chambres', '/pos/journee', '/pos/depenses', '/pos/achats', '/pos/cloture', '/credits'];
 const SHORT_LABELS: Record<string, string> = {
   '/pos/sales': 'Mes ventes',
   '/admin/sales': 'Ventes',

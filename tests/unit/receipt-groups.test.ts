@@ -26,3 +26,11 @@ describe('regroupement des lignes du reçu', () => {
     ]);
   });
 });
+
+describe('chambres et yaourt', () => {
+  it('Chambres à part, yaourt avec les boissons', () => {
+    expect(groupOf('Chambres', 'Chambre (nuit)')).toBe('rooms');
+    expect(groupOf(null, 'Chambre (nuit)')).toBe('rooms');
+    expect(groupOf('Lait et jus', 'Yaourt')).toBe('drinks');
+  });
+});

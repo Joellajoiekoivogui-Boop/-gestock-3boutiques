@@ -1,16 +1,17 @@
 // Regroupement des lignes d'un reçu : la nourriture ensemble, les boissons
-// ensemble, la piscine ensemble (avec un sous-total par groupe).
+// ensemble, la piscine ensemble, les chambres ensemble (avec un sous-total par groupe).
 // Les intitulés ne s'affichent que si le reçu mélange au moins deux groupes.
 
-export type ReceiptGroup = 'food' | 'drinks' | 'pool';
+export type ReceiptGroup = 'food' | 'drinks' | 'pool' | 'rooms';
 
 export const GROUP_LABELS: Record<ReceiptGroup, string> = {
   food: 'Nourriture',
   drinks: 'Boissons',
   pool: 'Piscine',
+  rooms: 'Chambres',
 };
 
-const ORDER: ReceiptGroup[] = ['food', 'drinks', 'pool'];
+const ORDER: ReceiptGroup[] = ['food', 'drinks', 'pool', 'rooms'];
 
 const norm = (t: string | null | undefined) =>
   String(t ?? '')
@@ -22,6 +23,7 @@ const norm = (t: string | null | undefined) =>
 export function groupOf(categoryName: string | null | undefined, productName?: string | null): ReceiptGroup {
   const c = norm(categoryName);
   if (/piscine/.test(c) || (!c && /^piscine\b/.test(norm(productName)))) return 'pool';
+  if (/chambre/.test(c) || (!c && /^chambre\b/.test(norm(productName)))) return 'rooms';
   if (/boisson|jus|liqueur|vin|biere|bar\b|cocktail/.test(c)) return 'drinks';
   return 'food';
 }

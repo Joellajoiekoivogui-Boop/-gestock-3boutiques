@@ -155,6 +155,26 @@ export type PurchaseRequestRow = {
   urgent?: boolean;
 };
 
+export type RoomRow = { id: string; shop_id: string; name: string; sort_order: number; is_active: boolean; created_at: string };
+
+export type RoomStayRow = {
+  id: string;
+  room_id: string;
+  guest_name: string;
+  guest_phone: string | null;
+  nights: number;
+  note: string | null;
+  status: 'occupied' | 'checked_out' | 'cancelled';
+  check_in_at: string;
+  checked_out_at: string | null;
+  nights_billed: number | null;
+  sale_id: string | null;
+  created_by: string;
+  created_by_name: string;
+  closed_by_name: string | null;
+  cancel_reason: string | null;
+};
+
 export type PoolPriceRow = { kind: 'journee' | 'nuitee'; label: string; price: number; updated_at: string };
 
 export type PoolSaleRow = {
@@ -321,6 +341,8 @@ export type Database = {
       cash_closings: Table<CashClosingRow, never, never>;
       pool_prices: Table<PoolPriceRow, never, { price?: number; label?: string; updated_at?: string }>;
       pool_sales: Table<PoolSaleRow, never, never>;
+      rooms: Table<RoomRow, { name: string; shop_id?: string; sort_order?: number }, { name?: string; sort_order?: number; is_active?: boolean }>;
+      room_stays: Table<RoomStayRow, never, never>;
       product_barcodes: Table<ProductBarcodeRow, { code: string; product_id: string; shop_id?: string }, never>;
       cashier_screens: Table<CashierScreensRow, { user_id: string; screens: CashierScreen[]; updated_at?: string }, { screens?: CashierScreen[]; updated_at?: string }>;
       product_costs: Table<{ product_id: string; cost_price: number; updated_by: string | null; updated_at: string }, never, never>;
@@ -418,6 +440,12 @@ export type Database = {
         Returns: Json;
       };
       cancel_pool_sale: { Args: { p_id: string; p_reason: string }; Returns: undefined };
+      room_check_in: {
+        Args: { p_room: string; p_guest: string; p_phone?: string | null; p_nights?: number; p_note?: string | null };
+        Returns: string;
+      };
+      room_check_out: { Args: { p_stay: string; p_nights: number; p_payment_method: string }; Returns: Json };
+      room_cancel_stay: { Args: { p_stay: string; p_reason: string }; Returns: undefined };
       add_cash_closing: {
         Args: { p_client_key: string; p_opening_float: number; p_counted: number; p_note?: string | null };
         Returns: string;

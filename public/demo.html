@@ -148,6 +148,12 @@ tr.off td { opacity: .55; } tr.off td b { text-decoration: line-through; }
 .edlines { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; }
 .edlines li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .edlines li:first-child { border-top: 0; } .edlines li div { min-width: 0; } .edlines li b { display: block; } .edlines small { color: var(--muted-ink); }
+.btn.danger { background: #b42318; color: #fff; border-color: #b42318; }
+.rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.room { display: grid; gap: 10px; border: 2px solid #cdebd8; } .room.busy { border-color: #f3d08a; background: #fffbf2; }
+.room .rhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .room h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; margin: 0; } .room h2 svg { width: 22px; height: 22px; }
+.room { align-content: start; } .room p { margin: 0; line-height: 1.5; } .room small { color: var(--muted-ink); } .ract { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ract .btn { min-height: 46px; } .ract .btn.ghost { padding: 0 12px; } .roomadd input { width: 200px; }
+.roomadd { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; } .roomadd small { width: 100%; color: var(--muted-ink); }
 .edpool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .edpool .btn { min-height: 40px; padding: 0 12px; font-size: 14px; } .edpool small { color: var(--muted-ink); }
 .edlines li.edgrp { display: block; padding: 6px 12px; background: var(--muted); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-ink); }
 @media (max-width: 480px) { .edlines li { flex-wrap: wrap; } .edq .qin { width: 52px; } .edq .btn { padding: 0 8px; } }
@@ -156,7 +162,7 @@ tr.off td { opacity: .55; } tr.off td b { text-decoration: line-through; }
 .edsearch ul { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: #fff; max-height: 240px; overflow: auto; }
 .edsearch button { display: flex; width: 100%; justify-content: space-between; gap: 10px; padding: 10px; border: 0; background: none; font: inherit; text-align: left; border-radius: 8px; cursor: pointer; } .edsearch button:hover { background: var(--bg, #f3f4f6); }
 .edrow { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; align-items: end; }
-.edfield { display: grid; gap: 6px; font-weight: 600; font-size: 14px; } .edfield select, .edfield textarea { min-height: 46px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; font: inherit; font-weight: 400; }
+.edfield { display: grid; gap: 6px; font-weight: 600; font-size: 14px; } .edfield select, .edfield textarea, .edfield input { min-height: 46px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; font: inherit; font-weight: 400; }
 .edtotal { display: flex; justify-content: space-between; align-items: baseline; background: var(--bg, #f3f4f6); border-radius: 12px; padding: 12px 14px; } .edtotal b { font-size: 20px; }
 .imported { margin-bottom: 16px; } .imported .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--border); }
 .imported h2 { display: flex; gap: 8px; align-items: center; font-size: 18px; }
@@ -508,6 +514,7 @@ td.rp { width: 1%; padding-left: 4px; padding-right: 8px; }
       <button type="button" class="tab" data-view="credits"><svg viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg>Crédits</button>
       <button type="button" class="tab" data-view="boissons"><svg viewBox="0 0 24 24"><path d="M8 22h8"/><path d="M7 10h10"/><path d="M12 15v7"/><path d="M12 15a5 5 0 0 0 5-5c0-2-.5-4-2-8H9c-1.5 4-2 6-2 8a5 5 0 0 0 5 5Z"/></svg>Boissons</button>
       <button type="button" class="tab" data-view="piscine" data-admin><svg viewBox="0 0 24 24"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg>Piscine</button>
+      <button type="button" class="tab" data-view="chambres" data-admin><svg viewBox="0 0 24 24"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/></svg>Chambres</button>
       <button type="button" class="tab" data-view="achats"><svg viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>Achats</button>
       <button type="button" class="tab" data-view="produits" data-admin><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>Produits</button>
       <button type="button" class="tab" data-view="stocks" data-admin><svg viewBox="0 0 24 24"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M7 16.5v5.17"/><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"/><path d="m17 16.5-5-3"/><path d="m17 16.5 4.74-2.85"/><path d="M17 16.5v5.17"/><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"/><path d="M12 8 7.26 5.15"/><path d="m12 8 4.74-2.85"/><path d="M12 13.5V8"/></svg>Stocks</button>
@@ -533,6 +540,8 @@ const CATS = [
   { id: 'lj', name: 'Lait et jus', tone: 5, icon: 'milk' }, { id: 'lq', name: 'Liqueurs', tone: 4, icon: 'wine' },
   // Entrées piscine (Nabele Plus 2) : à mettre sur le même reçu que le reste (ex. 15 × Piscine journée).
   { id: 'pi', name: 'Piscine', tone: 6, icon: 'waves' },
+  // Chambres (hôtel, Nabele Plus 2) : la facture du départ = nuits × Chambre (nuit).
+  { id: 'cb', name: 'Chambres', tone: 5, icon: 'bed' },
 ];
 // Menu du restaurant : boissons, prix en GNF (mêmes prix dans les deux boutiques).
 const DRINKS = {
@@ -542,7 +551,7 @@ const DRINKS = {
     ['Gine tonic', 10000], ['Sangria', 20000], ['Vody', 20000], ['Faxe blanc', 15000], ['Faxe noire', 20000], ['Red Bull', 25000],
     ['Exo', 20000], ['Kumpel', 20000], ['Recharge', 20000], ['Château de France', 20000]],
   lj: [['XXL boîte', 15000], ['Coca Fanta', 15000], ['Eau bidon petit', 5000], ['Lait Mana carton', 50000], ['Incolac', 20000],
-    ['Olive', 30000], ['Jus de fruits', 15000], ['Jus en carton', 50000], ['Vamdam', 10000], ['Play', 10000]],
+    ['Olive', 30000], ['Jus de fruits', 15000], ['Jus en carton', 50000], ['Vamdam', 10000], ['Play', 10000], ['Yaourt', 20000]],
   lq: [['Chenet simple', 150000], ['Chenet mouchant', 200000], ['Champony', 100000], ['Aristo / Moy Royal, Black', 100000], ['Royal et Aristo Lemon', 20000],
     ['Absolute Vodka petit', 400000], ['Absolute Vodka', 250000], ['Baileys', 300000], ['Gordon grand', 170000], ['Gordon petit', 65000],
     ['Tio de la Bota et Serviola', 70000], ['Jack Daniel grand', 400000], ['Jack Daniel moyen', 250000], ['Jack Daniel petit', 100000],
@@ -570,7 +579,7 @@ const USERS = { admin: { name: 'Mariama Sylla', label: 'Administrateur' }, cashi
 // Boutique de chaque caissière ; celle de Nabele Plus 2 vend aussi les tickets de piscine.
 const CASHIER_SHOP = { cashier: 'np1', cashier2: 'np2' };
 const canPool = () => state.role === 'admin' || state.role === 'cashier2';
-const ADMIN_VIEWS = ['bord', 'piscine', 'produits', 'stocks', 'impression', 'utilisateurs'];
+const ADMIN_VIEWS = ['bord', 'piscine', 'chambres', 'produits', 'stocks', 'impression', 'utilisateurs'];
 const isAdminRole = () => state.role === 'admin';
 const MIN_STOCK = 5;
 const nowTime = () => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -594,8 +603,9 @@ function addMovement(p, type, qty, reason) {
   PRODUCTS.push({ id: 'pi' + (k * 2 + i), shop, name, cat: 'pi', price, stock: null, desc, icon: 'waves' })));
 // Reçu : nourriture ensemble, boissons ensemble, piscine ensemble (intitulés et sous-totaux
 // seulement quand le reçu mélange plusieurs groupes).
-const LINE_GROUPS = [['food', 'Nourriture'], ['drinks', 'Boissons'], ['pool', 'Piscine']];
-const lineGroup = (l) => { const c = prod(l.id).cat; return c === 'pi' ? 'pool' : ['bb', 'bx', 'lj', 'lq', 'bo'].includes(c) ? 'drinks' : 'food'; };
+PRODUCTS.push({ id: 'ch0', shop: 'np2', name: 'Chambre (nuit)', cat: 'cb', price: 250000, stock: null, desc: 'Prix d’une nuit', icon: 'bed' });
+const LINE_GROUPS = [['food', 'Nourriture'], ['drinks', 'Boissons'], ['pool', 'Piscine'], ['rooms', 'Chambres']];
+const lineGroup = (l) => { const c = prod(l.id).cat; return c === 'pi' ? 'pool' : c === 'cb' ? 'rooms' : ['bb', 'bx', 'lj', 'lq', 'bo'].includes(c) ? 'drinks' : 'food'; };
 const groupedLines = (lines) => LINE_GROUPS.map(([g, label]) => { const ls = lines.filter((l) => lineGroup(l) === g); return { g, label, lines: ls, total: ls.reduce((n, l) => n + prod(l.id).price * l.q, 0) }; }).filter((x) => x.lines.length);
 const sortByGroup = (lines) => groupedLines(lines).flatMap((x) => x.lines);
 // Catalogue d'origine (le même est recopié dans recu.html, la page du QR code).
@@ -616,6 +626,7 @@ const ICONS = {
   key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  bed: '<path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"/><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"/><path d="M12 4v6"/><path d="M2 18h20"/>',
   waves: '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
   list: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
@@ -1801,6 +1812,96 @@ function viewPiscine() {
       ${list.length ? `<ul class="achlist">${list.map((x) => `<li><div><b style="font-weight:600${x.cancelled ? ';text-decoration:line-through' : ''}">${POOL[x.kind].label} × ${x.q}</b> — ${money(x.q * x.price)}<small>${x.time} · ${x.no} · ${x.pay === 'om' ? 'Orange Money' : 'Espèces'} · ${esc(x.by)}</small></div><button type="button" class="btn" data-poolreprint="${x.no}">${icon('printer')} Réimprimer</button></li>`).join('')}</ul>` : '<p class="empty2">Aucun ticket vendu aujourd’hui.</p>'}
     </div></div></div>`;
 }
+// Chambres (hôtel, Nabele Plus 2) : libres / occupées, arrivée, départ et facture des nuits.
+const roomNights = (iso) => Math.max(1, Math.round((new Date(new Date().toDateString()) - new Date(new Date(iso).toDateString())) / 86400000));
+const roomPrice = () => prod('ch0').price;
+function viewChambres() {
+  const R = state.rooms, open = (id) => R.stays.find((x) => x.room === id && x.status === 'occupied'), busy = R.list.filter((r) => open(r.id)).length, admin = isAdminRole();
+  const tile = (label, v, bg) => `<div style="background:${bg};border-radius:14px;padding:12px"><div style="color:var(--muted-ink);font-size:13px">${label}</div><b style="font-size:24px">${v}</b></div>`;
+  return `<div class="page">
+    <div class="phead"><div><h1>Chambres</h1><p>Nabele Plus 2 · chambres libres et occupées, arrivée des clients, départ et facture des nuits (${money(roomPrice())} la nuit).</p></div></div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:560px;margin-bottom:16px">${tile('Chambres', R.list.length, 'var(--muted)')}${tile('Occupées', busy, '#fff7e6')}${tile('Libres', R.list.length - busy, '#eaf7ef')}</div>
+    ${R.list.length ? `<ul class="rooms" aria-label="Chambres">${R.list.map((r) => { const st = open(r.id); return `<li class="panel pad room ${st ? 'busy' : 'free'}">
+      <div class="rhead"><h2>${icon('bed')} Chambre ${esc(r.name)}</h2><span class="badge${st ? ' warn' : ''}">${st ? 'Occupée' : 'Libre'}</span></div>
+      ${st ? `<p><b>${esc(st.guest)}</b>${st.phone ? `<br><small>${esc(st.phone)}</small>` : ''}<br><small>Arrivé le ${new Date(st.in).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${st.nights} nuit${st.nights > 1 ? 's' : ''} prévue${st.nights > 1 ? 's' : ''}</small><br><small>Nuits passées : ${roomNights(st.in)} · à payer aujourd’hui : <b>${money(roomNights(st.in) * roomPrice())}</b></small></p>
+        <div class="ract"><button type="button" class="btn green" data-roomout="${r.id}" aria-label="Départ du client de la chambre ${esc(r.name)}">${icon('check')} Départ et facture</button>${admin ? `<button type="button" class="btn ghost" data-roomcancel="${r.id}" aria-label="Annuler l’arrivée de la chambre ${esc(r.name)}" style="color:var(--danger,#b42318)">${icon('x')} Annuler l’arrivée</button>` : ''}</div>`
+      : `<div class="ract"><button type="button" class="btn" data-roomin="${r.id}" aria-label="Arrivée d’un client dans la chambre ${esc(r.name)}">${icon('plus')} Arrivée d’un client</button>${admin ? `<button type="button" class="btn ghost" data-roomren="${r.id}" aria-label="Renommer la chambre ${esc(r.name)}">${icon('pencil')}</button><button type="button" class="btn ghost" data-roomdel="${r.id}" aria-label="Retirer la chambre ${esc(r.name)}" style="color:var(--danger,#b42318)">${icon('trash')}</button>` : ''}</div>`}
+    </li>`; }).join('')}</ul>` : `<p class="empty2">Aucune chambre pour l’instant.${admin ? ' Ajoutez-les ci-dessous.' : ''}</p>`}
+    ${admin ? `<form class="panel pad roomadd" data-roomadd style="margin-top:16px"><label class="edfield">Ajouter une chambre (numéro ou nom)<input id="room-new" maxlength="40" placeholder="Ex. : 101" autocomplete="off"></label><button type="submit" class="btn">${icon('plus')} Ajouter</button><small>Prix de la nuit : ${money(roomPrice())} (article « Chambre (nuit) », modifiable dans Produits).</small></form>` : ''}
+    ${R.done.length ? `<section class="panel pad" style="margin-top:16px"><h2 style="font-size:18px">Derniers départs</h2><ul class="achlist">${R.done.slice(0, 10).map((x) => `<li><div><b>Chambre ${esc(x.roomName)}</b> · ${esc(x.guest)}<small>${x.status === 'cancelled' ? 'Arrivée annulée : ' + esc(x.reason) : `${x.billed} nuit(s) · facture ${x.saleNo}`} · ${esc(x.by)}</small></div>${x.saleNo ? `<button type="button" class="btn" data-salepdf="${x.saleNo}">${icon('filedown')} Facture</button>` : ''}</li>`).join('')}</ul></section>` : ''}
+  </div>`;
+}
+function roomDialog(kind, roomId) {
+  const R = state.rooms, room = R.list.find((r) => r.id === roomId), st = R.stays.find((x) => x.room === roomId && x.status === 'occupied');
+  const m = document.getElementById('modal');
+  const wrap = (title, desc, body, ok, okLabel) => { m.innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="room-title"><form class="dialog edit" data-roomform="${kind}" data-room="${roomId}"><div><h2 id="room-title" style="font-size:24px">${title}</h2><p style="color:var(--muted-ink);font-size:14px">${desc}</p></div>${body}<p class="err" id="room-err" role="alert" hidden></p><div class="edrow"><button type="button" class="btn" data-roomclose>Retour</button><button type="submit" class="btn ${ok}">${okLabel}</button></div></form></div>`; m.querySelector('input')?.focus(); };
+  if (kind === 'in') wrap(`Arrivée · chambre ${esc(room.name)}`, 'Le client paie à son départ : la facture compte les nuits passées.',
+    `<label class="edfield">Nom du client<input id="room-guest" maxlength="80" autocomplete="off"></label><label class="edfield">Téléphone (facultatif)<input id="room-phone" inputmode="tel" maxlength="30" autocomplete="off"></label><label class="edfield">Nuits prévues<input id="room-nights" class="qin" inputmode="numeric" maxlength="3" value="1" style="width:90px"></label><p id="room-sum" class="edtotal"><span>Prévu</span><b>${money(roomPrice())}</b></p>`, 'green', 'Enregistrer l’arrivée');
+  else if (kind === 'out') wrap(`Départ · chambre ${esc(room.name)}`, `${esc(st.guest)} · arrivé le ${new Date(st.in).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}. La facture va dans les ventes et la chambre devient libre.`,
+    `<label class="edfield">Nuits à facturer<input id="room-nights" class="qin" inputmode="numeric" maxlength="3" value="${roomNights(st.in)}" style="width:90px"></label><label class="edfield">Mode de paiement<select id="room-pay"><option value="cash">Espèces</option><option value="om">Orange Money</option><option value="credit">Crédit (au nom de ${esc(st.guest)})</option></select></label><p id="room-sum" class="edtotal"><span>${roomNights(st.in)} × Chambre (nuit)</span><b>${money(roomNights(st.in) * roomPrice())}</b></p>`, 'green', 'Encaisser et imprimer la facture');
+  else if (kind === 'cancel') wrap(`Annuler l’arrivée · chambre ${esc(room.name)}`, 'Pour une arrivée saisie par erreur : rien n’est facturé, la chambre redevient libre. Le motif est gardé.', '<label class="edfield">Motif<input id="room-reason" maxlength="200" autocomplete="off"></label>', 'danger', 'Annuler l’arrivée');
+  else if (kind === 'ren') wrap(`Renommer la chambre ${esc(room.name)}`, 'Numéro ou nom affiché sur la page et sur la facture.', `<label class="edfield">Nouveau nom<input id="room-name" maxlength="40" value="${esc(room.name)}" autocomplete="off"></label>`, 'green', 'Enregistrer');
+}
+function roomSubmit(form) {
+  const R = state.rooms, kind = form.dataset.roomform, roomId = form.dataset.room, room = R.list.find((r) => r.id === roomId);
+  const err = (t) => { const e = document.getElementById('room-err'); e.textContent = t; e.hidden = false; };
+  const n = parseInt((document.getElementById('room-nights')?.value || '').replace(/\D/g, ''), 10);
+  const close = () => { document.getElementById('modal').innerHTML = ''; };
+  if (kind === 'in') {
+    const guest = document.getElementById('room-guest').value.trim();
+    if (guest.length < 2) return err('Indiquez le nom du client.');
+    if (!(n >= 1 && n <= 365)) return err('Nombre de nuits : 1 à 365.');
+    R.stays.push({ id: 's' + Date.now(), room: roomId, guest, phone: document.getElementById('room-phone').value.trim(), nights: n, in: new Date().toISOString(), status: 'occupied' });
+    close(); state.flash = `${guest} est dans la chambre ${room.name}.`; render();
+  } else if (kind === 'out') {
+    const st = R.stays.find((x) => x.room === roomId && x.status === 'occupied');
+    if (!(n >= 1 && n <= 365)) return err('Nombre de nuits : 1 à 365.');
+    const pay = document.getElementById('room-pay').value;
+    const sale = recordSale([{ id: 'ch0', q: n }], pay, state.nextNo++, null, 'np2');
+    sale.note = `Chambre ${room.name} — ${st.guest}`;
+    if (pay === 'credit') { const c = openDossier(st.guest, st.phone || ''); sale.customerId = c.id; sale.customer = c.name; sale.phone = c.phone; }
+    Object.assign(st, { status: 'checked_out', out: new Date().toISOString(), billed: n, saleNo: sale.no });
+    R.done.unshift({ roomName: room.name, guest: st.guest, status: 'checked_out', billed: n, saleNo: sale.no, by: USERS[state.role].name });
+    close(); state.flash = `Départ enregistré : chambre ${room.name} libre, facture ${sale.no}.`; render(); showReceipt(sale);
+  } else if (kind === 'cancel') {
+    const reason = document.getElementById('room-reason').value.trim();
+    if (reason.length < 3) return err('Indiquez le motif (3 caractères minimum).');
+    const st = R.stays.find((x) => x.room === roomId && x.status === 'occupied');
+    Object.assign(st, { status: 'cancelled', reason });
+    R.done.unshift({ roomName: room.name, guest: st.guest, status: 'cancelled', reason, by: USERS[state.role].name });
+    close(); state.flash = 'Arrivée annulée.'; render();
+  } else if (kind === 'ren') {
+    const name = document.getElementById('room-name').value.trim();
+    if (!name) return err('Indiquez un nom.');
+    if (R.list.some((r) => r.id !== roomId && normTxt(r.name) === normTxt(name))) return err(`La chambre « ${name} » existe déjà.`);
+    room.name = name; close(); state.flash = 'Chambre renommée.'; render();
+  }
+}
+document.addEventListener('submit', (e) => {
+  const f = e.target;
+  if (f.dataset && f.dataset.roomform) { e.preventDefault(); roomSubmit(f); }
+  else if (f.dataset && 'roomadd' in f.dataset) {
+    e.preventDefault(); const name = document.getElementById('room-new').value.trim(); if (!name) return;
+    if (state.rooms.list.some((r) => normTxt(r.name) === normTxt(name))) { state.flash = `La chambre « ${name} » existe déjà.`; render(); return; }
+    state.rooms.list.push({ id: 'r' + Date.now(), name }); state.flash = `Chambre ${name} ajoutée.`; render();
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'room-nights') return;
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 3);
+  const n = Number(e.target.value) || 0, sum = document.getElementById('room-sum');
+  if (sum) sum.innerHTML = `<span>${n} × Chambre (nuit)</span><b>${money(n * roomPrice())}</b>`;
+});
+document.addEventListener('click', (e) => {
+  const t = e.target.closest && e.target.closest('button'); if (!t) return;
+  const d = t.dataset;
+  if (d.roomin) roomDialog('in', d.roomin);
+  else if (d.roomout) roomDialog('out', d.roomout);
+  else if (d.roomcancel) roomDialog('cancel', d.roomcancel);
+  else if (d.roomren) roomDialog('ren', d.roomren);
+  else if ('roomclose' in d) document.getElementById('modal').innerHTML = '';
+  else if (d.roomdel) { const r = state.rooms.list.find((x) => x.id === d.roomdel); if (r && confirm(`Retirer la chambre ${r.name} de la liste ?`)) { state.rooms.list = state.rooms.list.filter((x) => x !== r); state.flash = `Chambre ${r.name} retirée.`; render(); } }
+});
 async function piscineCanvas(t, S = printSettings) {
   const W = S.paper === 80 ? 576 : 384, M = Math.round(Math.max(0, Math.min(6, S.margin)) * 8), k = TEXT_SCALE[S.textSize] || 1;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = 2000;
@@ -2100,19 +2201,19 @@ function renderBottom() {
   const admin = isAdminRole();
   // Administrateur : Piscine en accès direct ; Produits et Stocks dans « Plus ».
   const tabs = admin ? [['ventes', 'receipt', 'Ventes'], ['credits', 'note', 'Crédits'], ['piscine', 'waves', 'Piscine']] : [['ventes', 'receipt', 'Ventes'], ['achats', 'list', 'Achats']];
-  const right = admin ? [['bord', 'board', 'Tableau'], ['achats', 'list', 'Achats']] : canPool() ? [['credits', 'note', 'Crédits'], ['piscine', 'waves', 'Piscine']] : [['credits', 'note', 'Crédits'], ['boissons', 'wine', 'Boissons']];
+  const right = admin ? [['bord', 'board', 'Tableau'], ['achats', 'list', 'Achats']] : canPool() ? [['credits', 'note', 'Crédits'], ['piscine', 'waves', 'Piscine'], ['chambres', 'bed', 'Chambres']] : [['credits', 'note', 'Crédits'], ['boissons', 'wine', 'Boissons']];
   const btn = ([v, ic, label]) => `<button type="button" data-view="${v}" ${state.view === v ? 'aria-current="page"' : ''}>${icon(ic)}${label}</button>`;
   const center = state.view === 'caisse' || state.view === 'boissons'
     ? `<button type="button" class="round" data-cart-toggle aria-label="Panier (${cartCount()})">${icon('bag')}Panier${cartCount() ? `<span class="count">${cartCount()}</span>` : ''}</button>`
     : `<button type="button" class="round" data-view="caisse" aria-label="Ouvrir la caisse">${icon('bag')}Caisse</button>`;
   document.getElementById('bottom').innerHTML = tabs.map(btn).join('') + `<div class="center">${center}</div>` + right.map(btn).join('')
-    + (admin ? `<button type="button" data-more ${['boissons', 'produits', 'stocks', 'utilisateurs', 'motdepasse'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : '');
+    + (admin ? `<button type="button" data-more ${['boissons', 'chambres', 'produits', 'stocks', 'utilisateurs', 'motdepasse'].includes(state.view) ? 'aria-current="page"' : ''}>${icon('more')}Plus</button>` : '');
 }
 function moreMenu() {
   const item = ([v, ic, label]) => `<button type="button" class="btn" data-view="${v}" style="justify-content:flex-start;width:100%">${icon(ic)} ${label}</button>`;
   document.getElementById('modal').innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="more-title"><div class="dialog">
     <h2 id="more-title" style="font-size:24px">Plus</h2>
-    ${[['boissons', 'wine', 'Boissons (menu)'], ['produits', 'pencil', 'Produits (nom, prix, photo)'], ['stocks', 'boxes', 'Stocks'], ['utilisateurs', 'users', 'Utilisateurs (caissières)'], ['motdepasse', 'key', 'Mon mot de passe']].map(item).join('')}
+    ${[['boissons', 'wine', 'Boissons (menu)'], ['chambres', 'bed', 'Chambres (hôtel)'], ['produits', 'pencil', 'Produits (nom, prix, photo)'], ['stocks', 'boxes', 'Stocks'], ['utilisateurs', 'users', 'Utilisateurs (caissières)'], ['motdepasse', 'key', 'Mon mot de passe']].map(item).join('')}
     <button type="button" class="btn ghost" data-close>Fermer</button></div></div>`;
 }
 
@@ -2133,15 +2234,15 @@ function render() {
   // Note ouverte dans le panier : chaque modification y est gardée aussitôt.
   if (state.tab && state.cart.length) { const t = state.tabs.find((x) => x.id === state.tab.id); if (t) t.lines = state.cart.map((l) => ({ ...l })); }
   // Page réservée à l'administrateur : le caissier est renvoyé à la caisse.
-  if (!isAdminRole() && ADMIN_VIEWS.includes(state.view) && !(state.view === 'piscine' && canPool())) { state.view = 'caisse'; state.flash = 'Cette page est réservée à l’administrateur.'; }
+  if (!isAdminRole() && ADMIN_VIEWS.includes(state.view) && !(['piscine', 'chambres'].includes(state.view) && canPool())) { state.view = 'caisse'; state.flash = 'Cette page est réservée à l’administrateur.'; }
   renderShopbar();
-  document.querySelectorAll('.tabs [data-admin]').forEach((b) => { b.hidden = !isAdminRole() && !(b.dataset.view === 'piscine' && canPool()); });
+  document.querySelectorAll('.tabs [data-admin]').forEach((b) => { b.hidden = !isAdminRole() && !(['piscine', 'chambres'].includes(b.dataset.view) && canPool()); });
   const active = document.activeElement && ['search', 'q'].includes(document.activeElement.id) ? document.activeElement.id : null;
   const pos = active ? document.activeElement.selectionStart : null;
   document.querySelectorAll('.tabs [data-view]').forEach((b) => b.toggleAttribute('aria-current', false));
   document.querySelector(`.tabs [data-view="${state.view === 'dossier' ? 'credits' : state.view === 'impression' ? 'bord' : state.view}"]`)?.setAttribute('aria-current', 'page');
   setNote();
-  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, boissons: viewBoissons, piscine: viewPiscine, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression, utilisateurs: viewUtilisateurs, motdepasse: viewMotDePasse })[state.view]();
+  const html = ({ caisse: viewCaisse, ventes: viewVentes, bord: viewBord, credits: viewCredits, dossier: viewDossier, boissons: viewBoissons, piscine: viewPiscine, chambres: viewChambres, achats: viewAchats, produits: viewProduits, stocks: viewStocks, impression: viewImpression, utilisateurs: viewUtilisateurs, motdepasse: viewMotDePasse })[state.view]();
   document.getElementById('main').innerHTML = html;
   if (state.flash) {
     document.querySelector('.flash')?.remove();
@@ -2377,6 +2478,10 @@ state.pool = { kind: 'journee', q: 1, pay: 'cash', sales: [
   { no: 'PS-7C1E04B2', kind: 'nuitee', q: 2, price: 70000, pay: 'om', by: 'Joël Koivogui', time: '10:20' },
   { no: 'PS-19A3F6D0', kind: 'journee', q: 3, price: 50000, pay: 'cash', by: 'Joël Koivogui', time: '09:05' },
 ] };
+// Chambres d'exemple (dans l'application réelle, l'administrateur crée ses chambres).
+state.rooms = { list: ['1', '2', '3', '4', '5', '6'].map((n) => ({ id: 'r' + n, name: n })), stays: [
+  { id: 'sx1', room: 'r2', guest: 'Ibrahima Diallo', phone: '+224 622 00 00 07', nights: 3, in: new Date(Date.now() - 86400000).toISOString(), status: 'occupied' },
+], done: [] };
 // Achats à effectuer d'exemple.
 state.purchases = [
   { id: 'a1', shop: 'np1', label: 'Gaz butane', qty: '2 bouteilles', urgent: true, status: 'pending', by: 'Awa Camara', time: '08:05' },
@@ -2567,7 +2672,7 @@ function showCustomerDisplay() {
   document.addEventListener('fullscreenchange', () => { full.textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
 }
 
-const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'boissons', 'piscine', 'achats', 'produits', 'stocks', 'impression', 'utilisateurs', 'motdepasse'];
+const VIEWS = ['caisse', 'ventes', 'bord', 'credits', 'boissons', 'piscine', 'chambres', 'achats', 'produits', 'stocks', 'impression', 'utilisateurs', 'motdepasse'];
 const start = location.hash.slice(1);
 // Lien direct côté caissière : demo.html?role=caissiere (Nabele Plus 1) ou ?role=caissiere2 (Nabele Plus 2, piscine).
 { const r = { caissiere: 'cashier', caissier: 'cashier', caissiere2: 'cashier2', caissier2: 'cashier2' }[(new URLSearchParams(location.search).get('role') || '').toLowerCase()];
