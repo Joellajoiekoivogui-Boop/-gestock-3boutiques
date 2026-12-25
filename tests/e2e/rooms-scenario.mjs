@@ -121,6 +121,31 @@ await step('facture avec chambre + yaourt : groupes Boissons et Chambres', async
   await page.locator('#receipt').screenshot({ path: join(SHOTS, 'chambres-facture-groupes.png') });
 });
 
+await step('chambre avec accès piscine : 2 nuits à 350 000', async () => {
+  await page.goto(`${BASE}/pos/chambres`);
+  await page.getByRole('button', { name: 'Arrivée d’un client dans la chambre Suite' }).click();
+  await dlg().getByLabel('Nom du client').fill('Moussa Camara');
+  await dlg().getByRole('radio', { name: /Chambre avec accès piscine/ }).check();
+  await dlg().getByLabel('Nuits prévues').fill('2');
+  await dlg().getByText('700 000').first().waitFor();
+  await dlg().getByRole('button', { name: 'Enregistrer l’arrivée' }).click();
+  await page.getByText('Chambre avec accès piscine (nuit) · 350 000').first().waitFor();
+  await page.getByRole('button', { name: 'Départ du client de la chambre Suite' }).click();
+  assert.ok(await dlg().getByRole('radio', { name: /Chambre avec accès piscine/ }).isChecked());
+  await dlg().getByLabel('Nuits à facturer').fill('2');
+  await dlg().getByText('700 000').first().waitFor();
+  await page.screenshot({ path: join(SHOTS, 'chambres-piscine-depart.png') });
+  await dlg().getByRole('button', { name: 'Encaisser et imprimer la facture' }).click();
+  await page.waitForURL(/\/receipts\//, { timeout: 20000 });
+  await page.locator('#receipt').getByText('Chambre avec accès piscine (nuit)').waitFor();
+  const [sale] = (
+    await db.query(
+      `select s.total_amount::int as total, si.product_name, si.quantity::int as q from public.room_stays st join public.sales s on s.id = st.sale_id join public.sale_items si on si.sale_id = s.id where st.guest_name = 'Moussa Camara'`,
+    )
+  ).rows;
+  assert.deepEqual(sale, { total: 700000, product_name: 'Chambre avec accès piscine (nuit)', q: 2 });
+});
+
 await step('annulation d’une arrivée par l’administrateur', async () => {
   await page.goto(`${BASE}/pos/chambres`);
   await page.getByRole('button', { name: 'Arrivée d’un client dans la chambre Suite' }).click();

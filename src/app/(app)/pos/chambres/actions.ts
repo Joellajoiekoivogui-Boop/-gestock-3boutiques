@@ -57,31 +57,38 @@ export async function updateRoomAction(id: string, patch: { name?: string; remov
 }
 
 /** Arrivée d'un client dans une chambre libre. */
-export async function checkInAction(input: { roomId: string; guest: string; phone: string; nights: number; note: string }): Promise<ActionResult> {
+export async function checkInAction(input: { roomId: string; guest: string; phone: string; nights: number; note: string; productId?: string | null }): Promise<ActionResult> {
   if (!(await staff())) return fail(DENIED);
   if (!idSchema.safeParse(input.roomId).success) return fail('Chambre invalide.');
   if (input.guest.trim().length < 2) return fail('Indiquez le nom du client.');
   if (!Number.isInteger(input.nights) || input.nights < 1 || input.nights > 365) return fail('Nombre de nuits : 1 à 365.');
+  if (input.productId && !idSchema.safeParse(input.productId).success) return fail('Tarif invalide.');
   const supabase = await createClient();
-  const { error } = await supabase.rpc('room_check_in', {
+  const args = {
     p_room: input.roomId,
     p_guest: input.guest.trim().slice(0, 80),
     p_phone: input.phone.trim().slice(0, 30) || null,
     p_nights: input.nights,
     p_note: input.note.trim().slice(0, 200) || null,
-  });
+  };
+  let { error } = await supabase.rpc('room_check_in', input.productId ? { ...args, p_product: input.productId } : args);
+  // Base sans la migration « chambre avec piscine » : arrivée au tarif par défaut.
+  if (error?.code === 'PGRST202' && input.productId) ({ error } = await supabase.rpc('room_check_in', args));
   if (error) return fail(error.code === '42883' ? MISSING : toUserMessage(error, 'L’arrivée n’a pas pu être enregistrée.'));
   return done();
 }
 
 /** Départ : facture des nuits enregistrée comme une vente, puis chambre libérée. */
-export async function checkOutAction(stayId: string, nights: number, method: string): Promise<ActionResult<{ saleId: string }>> {
+export async function checkOutAction(stayId: string, nights: number, method: string, productId?: string | null): Promise<ActionResult<{ saleId: string }>> {
   if (!(await staff())) return fail(DENIED);
   if (!idSchema.safeParse(stayId).success) return fail('Séjour invalide.');
   if (!Number.isInteger(nights) || nights < 1 || nights > 365) return fail('Nombre de nuits : 1 à 365.');
   if (!/^[a-z_]{2,30}$/.test(method)) return fail('Mode de paiement invalide.');
+  if (productId && !idSchema.safeParse(productId).success) return fail('Tarif invalide.');
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc('room_check_out', { p_stay: stayId, p_nights: nights, p_payment_method: method });
+  const args = { p_stay: stayId, p_nights: nights, p_payment_method: method };
+  let { data, error } = await supabase.rpc('room_check_out', productId ? { ...args, p_product: productId } : args);
+  if (error?.code === 'PGRST202' && productId) ({ data, error } = await supabase.rpc('room_check_out', args));
   const saleId = (data as { sale_id?: string } | null)?.sale_id;
   if (error || !saleId) return fail(toUserMessage(error, 'Le départ n’a pas pu être enregistré. Réessayez.'));
   revalidatePath('/pos');

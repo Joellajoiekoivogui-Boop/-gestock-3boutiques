@@ -18,6 +18,7 @@ import { addRoomAction, cancelStayAction, checkInAction, checkOutAction, updateR
 
 type Room = { id: string; name: string };
 type Recent = RoomStayRow & { room_name: string };
+type Rate = { id: string; name: string; price: number };
 
 const digits = (v: string, max = 365) => {
   const n = Number(v.replace(/\D/g, '').slice(0, 3));
@@ -27,8 +28,7 @@ const digits = (v: string, max = 365) => {
 export function RoomsDesk({
   isAdmin,
   available,
-  hasProduct,
-  price,
+  rates,
   currency,
   timeZone,
   rooms,
@@ -38,8 +38,7 @@ export function RoomsDesk({
 }: {
   isAdmin: boolean;
   available: boolean;
-  hasProduct: boolean;
-  price: number;
+  rates: Rate[];
   currency: string;
   timeZone: string;
   rooms: Room[];
@@ -52,6 +51,11 @@ export function RoomsDesk({
   const money = (v: number) => formatMoney(v, currency);
   const stayOf = new Map(stays.map((s) => [s.room_id, s] as const));
   const busy = stays.length;
+  const hasProduct = rates.length > 0;
+  // Tarif du séjour : celui choisi à l'arrivée, sinon « Chambre (nuit) », sinon le moins cher.
+  const defaultRate = rates.find((r) => /^chambre \(nuit\)$/i.test(r.name.trim())) ?? rates[0];
+  const rateOf = (id?: string | null) => rates.find((r) => r.id === id) ?? defaultRate;
+  const priceOf = (id?: string | null) => rateOf(id)?.price ?? 0;
 
   // Fenêtres
   const [inRoom, setInRoom] = useState<Room | null>(null);
@@ -59,6 +63,8 @@ export function RoomsDesk({
   const [phone, setPhone] = useState('');
   const [nights, setNights] = useState('1');
   const [note, setNote] = useState('');
+  const [rate, setRate] = useState<string | undefined>(undefined);
+  const [outRate, setOutRate] = useState<string | undefined>(undefined);
   const [outStay, setOutStay] = useState<{ stay: RoomStayRow; room: Room } | null>(null);
   const [outNights, setOutNights] = useState('1');
   const [method, setMethod] = useState(methods[0]?.code ?? 'cash');
@@ -95,11 +101,13 @@ export function RoomsDesk({
     setPhone('');
     setNights('1');
     setNote('');
+    setRate(defaultRate?.id);
   }
   function openOut(stay: RoomStayRow, room: Room) {
     setOutStay({ stay, room });
     // Par défaut : les nuits réellement passées (au moins 1) ; modifiable.
     setOutNights(String(nightsSince(stay.check_in_at, new Date(), timeZone)));
+    setOutRate(rateOf(stay.product_id)?.id);
     setMethod(methods[0]?.code ?? 'cash');
   }
 
@@ -107,7 +115,7 @@ export function RoomsDesk({
     <div className="grid gap-6">
       {!hasProduct && (
         <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          L’article « Chambre (nuit) » (catégorie Chambres, Nabele Plus 2) est introuvable : la facture du départ ne pourra pas être faite. Lancez la migration ou recréez-le dans Produits.
+          Aucun tarif de chambre (articles de la catégorie Chambres, Nabele Plus 2) : la facture du départ ne pourra pas être faite. Lancez la migration ou recréez-le dans Produits.
         </p>
       )}
 
@@ -148,8 +156,13 @@ export function RoomsDesk({
                           <p className="text-muted-foreground">
                             Arrivé le {formatDateTime(stay.check_in_at, timeZone)} · {stay.nights} nuit{stay.nights > 1 ? 's' : ''} prévue{stay.nights > 1 ? 's' : ''}
                           </p>
+                          {rateOf(stay.product_id) && (
+                            <p className="font-medium text-sky-800">
+                              {rateOf(stay.product_id)?.name} · {money(priceOf(stay.product_id))}
+                            </p>
+                          )}
                           <p className="text-muted-foreground">
-                            Nuits passées : {sofar} · à payer aujourd’hui : <b className="text-foreground">{money(Math.max(sofar, 1) * price)}</b>
+                            Nuits passées : {sofar} · à payer aujourd’hui : <b className="text-foreground">{money(Math.max(sofar, 1) * priceOf(stay.product_id))}</b>
                           </p>
                           {stay.note && <p className="text-muted-foreground">Note : {stay.note}</p>}
                         </div>
@@ -218,7 +231,7 @@ export function RoomsDesk({
               <Button type="submit" disabled={pending || !newRoom.trim()}>
                 {pending ? <Loader2 className="animate-spin" /> : <Plus />} Ajouter
               </Button>
-              <p className="w-full text-sm text-muted-foreground">Prix de la nuit : {money(price)} (article « Chambre (nuit) », modifiable dans Produits).</p>
+              <p className="w-full text-sm text-muted-foreground">Tarifs : {rates.map((r) => `${r.name} ${money(r.price)}`).join(' · ') || '—'} (catégorie Chambres, modifiables dans Produits).</p>
             </form>
           </CardContent>
         </Card>
@@ -269,7 +282,7 @@ export function RoomsDesk({
               if (!inRoom) return;
               const room = inRoom;
               run(
-                () => checkInAction({ roomId: room.id, guest, phone, nights: digits(nights) || 1, note }),
+                () => checkInAction({ roomId: room.id, guest, phone, nights: digits(nights) || 1, note, productId: rate }),
                 `${guest.trim()} est dans la chambre ${room.name}.`,
                 () => setInRoom(null),
               );
@@ -283,11 +296,12 @@ export function RoomsDesk({
               <Label htmlFor="guest-phone">Téléphone (facultatif)</Label>
               <Input id="guest-phone" inputMode="tel" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" />
             </div>
+            <RatePicker rates={rates} value={rate} onChange={setRate} money={money} name="rate-in" />
             <div className="grid gap-1">
               <Label htmlFor="nights">Nuits prévues</Label>
               <Input id="nights" className="w-28" inputMode="numeric" value={nights} onChange={(e) => setNights(e.target.value.replace(/\D/g, '').slice(0, 3))} />
               <p className="text-sm text-muted-foreground">
-                {digits(nights) || 1} × {money(price)} = <b>{money((digits(nights) || 1) * price)}</b>
+                {digits(nights) || 1} × {money(priceOf(rate))} = <b>{money((digits(nights) || 1) * priceOf(rate))}</b>
               </p>
             </div>
             <div className="grid gap-1">
@@ -316,6 +330,7 @@ export function RoomsDesk({
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
+            <RatePicker rates={rates} value={outRate} onChange={setOutRate} money={money} name="rate-out" />
             <div className="grid gap-1">
               <Label htmlFor="out-nights">Nuits à facturer</Label>
               <Input id="out-nights" className="w-28" inputMode="numeric" value={outNights} onChange={(e) => setOutNights(e.target.value.replace(/\D/g, '').slice(0, 3))} />
@@ -331,7 +346,7 @@ export function RoomsDesk({
               </NativeSelect>
             </div>
             <p className="rounded-xl bg-muted px-4 py-3 text-lg">
-              {digits(outNights) || 0} × Chambre (nuit) {money(price)} = <b>{money((digits(outNights) || 0) * price)}</b>
+              {digits(outNights) || 0} × {rateOf(outRate)?.name ?? 'Chambre (nuit)'} {money(priceOf(outRate))} = <b>{money((digits(outNights) || 0) * priceOf(outRate))}</b>
             </p>
           </div>
           <DialogFooter>
@@ -344,7 +359,7 @@ export function RoomsDesk({
                 if (!outStay) return;
                 const { stay, room } = outStay;
                 start(async () => {
-                  const r = await checkOutAction(stay.id, digits(outNights), method);
+                  const r = await checkOutAction(stay.id, digits(outNights), method, outRate);
                   if (!r.ok) {
                     toast.error(r.error);
                     return;
@@ -418,5 +433,23 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: 'ok
       <p className="text-sm text-muted-foreground">{label}</p>
       <p className="text-2xl font-bold tabular-nums">{value}</p>
     </div>
+  );
+}
+
+function RatePicker({ rates, value, onChange, money, name }: { rates: Rate[]; value?: string; onChange: (v: string) => void; money: (v: number) => string; name: string }) {
+  if (rates.length < 2) return null;
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="mb-1 text-sm font-medium">Tarif</legend>
+      {rates.map((r) => (
+        <label key={r.id} className={cn('flex cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-4 py-3', value === r.id ? 'border-sky-500 bg-sky-50' : 'border-border')}>
+          <span className="flex items-center gap-3">
+            <input type="radio" name={name} value={r.id} checked={value === r.id} onChange={() => onChange(r.id)} className="size-4" />
+            {r.name}
+          </span>
+          <b className="tabular-nums">{money(r.price)}</b>
+        </label>
+      ))}
+    </fieldset>
   );
 }

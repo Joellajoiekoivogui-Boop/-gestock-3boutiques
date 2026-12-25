@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/app/page-header';
 import { getSettings, requireUser } from '@/lib/auth';
 import { isAdmin } from '@/lib/permissions';
-import { canUseRooms, ROOM_DEFAULT_PRICE, ROOMS_SHOP_ID } from '@/lib/rooms';
+import { canUseRooms, ROOMS_SHOP_ID } from '@/lib/rooms';
 import { createClient } from '@/lib/supabase/server';
 import { RoomsDesk } from './rooms-desk';
 
@@ -24,14 +24,18 @@ export default async function RoomsPage() {
     supabase.from('payment_methods').select('code, label').eq('is_active', true).order('sort_order'),
     supabase
       .from('products')
-      .select('price, categories(name)')
+      .select('id, name, price, categories(name)')
       .eq('shop_id', ROOMS_SHOP_ID)
       .eq('is_archived', false)
       .ilike('name', 'chambre%')
-      .limit(5),
+      .order('price')
+      .limit(20),
   ]);
   const available = !roomsRes.error && !staysRes.error;
-  const roomProduct = (productRes.data ?? []).find((p) => /chambre/i.test((p.categories as { name: string } | null)?.name ?? ''));
+  // Tarifs : les articles de la catégorie Chambres (ex. Chambre 250 000, avec accès piscine 350 000).
+  const rates = (productRes.data ?? [])
+    .filter((p) => /chambre/i.test((p.categories as { name: string } | null)?.name ?? ''))
+    .map((p) => ({ id: p.id, name: p.name, price: Number(p.price) }));
   const names = new Map((roomsRes.data ?? []).map((r) => [r.id, r.name] as const));
 
   return (
@@ -43,8 +47,7 @@ export default async function RoomsPage() {
       <RoomsDesk
         isAdmin={admin}
         available={available}
-        hasProduct={!!roomProduct}
-        price={roomProduct ? Number(roomProduct.price) : ROOM_DEFAULT_PRICE}
+        rates={rates}
         currency={settings?.currency ?? 'GNF'}
         timeZone={settings?.timezone ?? 'Africa/Conakry'}
         rooms={roomsRes.data ?? []}

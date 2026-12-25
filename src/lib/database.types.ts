@@ -169,6 +169,7 @@ export type RoomStayRow = {
   checked_out_at: string | null;
   nights_billed: number | null;
   sale_id: string | null;
+  product_id?: string | null;
   created_by: string;
   created_by_name: string;
   closed_by_name: string | null;
@@ -441,10 +442,10 @@ export type Database = {
       };
       cancel_pool_sale: { Args: { p_id: string; p_reason: string }; Returns: undefined };
       room_check_in: {
-        Args: { p_room: string; p_guest: string; p_phone?: string | null; p_nights?: number; p_note?: string | null };
+        Args: { p_room: string; p_guest: string; p_phone?: string | null; p_nights?: number; p_note?: string | null; p_product?: string | null };
         Returns: string;
       };
-      room_check_out: { Args: { p_stay: string; p_nights: number; p_payment_method: string }; Returns: Json };
+      room_check_out: { Args: { p_stay: string; p_nights: number; p_payment_method: string; p_product?: string | null }; Returns: Json };
       room_cancel_stay: { Args: { p_stay: string; p_reason: string }; Returns: undefined };
       add_cash_closing: {
         Args: { p_client_key: string; p_opening_float: number; p_counted: number; p_note?: string | null };

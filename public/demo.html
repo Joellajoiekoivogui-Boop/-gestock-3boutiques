@@ -153,6 +153,9 @@ tr.off td { opacity: .55; } tr.off td b { text-decoration: line-through; }
 .room { display: grid; gap: 10px; border: 2px solid #cdebd8; } .room.busy { border-color: #f3d08a; background: #fffbf2; }
 .room .rhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .room h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; margin: 0; } .room h2 svg { width: 22px; height: 22px; }
 .room { align-content: start; } .room p { margin: 0; line-height: 1.5; } .room small { color: var(--muted-ink); } .ract { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ract .btn { min-height: 46px; } .ract .btn.ghost { padding: 0 12px; } .roomadd input { width: 200px; }
+.rates { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; } .rates legend { font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.rate { display: flex; align-items: center; gap: 12px; border: 2px solid var(--border); border-radius: 14px; padding: 12px 14px; cursor: pointer; } .rate span { flex: 1; } .rate:has(input:checked) { border-color: #1bb5e8; background: #eef9fe; } .rate input { width: 18px; height: 18px; }
+.room .rname { color: #0a64a8 !important; font-weight: 600; }
 .roomadd { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; } .roomadd small { width: 100%; color: var(--muted-ink); }
 .edpool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .edpool .btn { min-height: 40px; padding: 0 12px; font-size: 14px; } .edpool small { color: var(--muted-ink); }
 .edlines li.edgrp { display: block; padding: 6px 12px; background: var(--muted); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted-ink); }
@@ -603,7 +606,8 @@ function addMovement(p, type, qty, reason) {
   PRODUCTS.push({ id: 'pi' + (k * 2 + i), shop, name, cat: 'pi', price, stock: null, desc, icon: 'waves' })));
 // Reçu : nourriture ensemble, boissons ensemble, piscine ensemble (intitulés et sous-totaux
 // seulement quand le reçu mélange plusieurs groupes).
-PRODUCTS.push({ id: 'ch0', shop: 'np2', name: 'Chambre (nuit)', cat: 'cb', price: 250000, stock: null, desc: 'Prix d’une nuit', icon: 'bed' });
+PRODUCTS.push({ id: 'ch0', shop: 'np2', name: 'Chambre (nuit)', cat: 'cb', price: 250000, stock: null, desc: 'Prix d’une nuit', icon: 'bed' },
+  { id: 'ch1', shop: 'np2', name: 'Chambre avec accès piscine (nuit)', cat: 'cb', price: 350000, stock: null, desc: 'Prix d’une nuit, accès à la piscine compris', icon: 'bed' });
 const LINE_GROUPS = [['food', 'Nourriture'], ['drinks', 'Boissons'], ['pool', 'Piscine'], ['rooms', 'Chambres']];
 const lineGroup = (l) => { const c = prod(l.id).cat; return c === 'pi' ? 'pool' : c === 'cb' ? 'rooms' : ['bb', 'bx', 'lj', 'lq', 'bo'].includes(c) ? 'drinks' : 'food'; };
 const groupedLines = (lines) => LINE_GROUPS.map(([g, label]) => { const ls = lines.filter((l) => lineGroup(l) === g); return { g, label, lines: ls, total: ls.reduce((n, l) => n + prod(l.id).price * l.q, 0) }; }).filter((x) => x.lines.length);
@@ -1814,20 +1818,23 @@ function viewPiscine() {
 }
 // Chambres (hôtel, Nabele Plus 2) : libres / occupées, arrivée, départ et facture des nuits.
 const roomNights = (iso) => Math.max(1, Math.round((new Date(new Date().toDateString()) - new Date(new Date(iso).toDateString())) / 86400000));
-const roomPrice = () => prod('ch0').price;
+const RATES = () => PRODUCTS.filter((x) => x.cat === 'cb' && x.shop === 'np2');
+const roomPrice = (rate = 'ch0') => prod(rate).price;
+const ratePicker = (sel) => `<fieldset class="rates"><legend>Tarif</legend>${RATES().map((r) => `<label class="rate"><input type="radio" name="room-rate" value="${r.id}" ${r.id === sel ? 'checked' : ''}><span>${esc(r.name)}</span><b>${money(r.price)}</b></label>`).join('')}</fieldset>`;
+const curRate = () => (document.querySelector('input[name="room-rate"]:checked') || {}).value || 'ch0';
 function viewChambres() {
   const R = state.rooms, open = (id) => R.stays.find((x) => x.room === id && x.status === 'occupied'), busy = R.list.filter((r) => open(r.id)).length, admin = isAdminRole();
   const tile = (label, v, bg) => `<div style="background:${bg};border-radius:14px;padding:12px"><div style="color:var(--muted-ink);font-size:13px">${label}</div><b style="font-size:24px">${v}</b></div>`;
   return `<div class="page">
-    <div class="phead"><div><h1>Chambres</h1><p>Nabele Plus 2 · chambres libres et occupées, arrivée des clients, départ et facture des nuits (${money(roomPrice())} la nuit).</p></div></div>
+    <div class="phead"><div><h1>Chambres</h1><p>Nabele Plus 2 · chambres libres et occupées, arrivée des clients, départ et facture des nuits (${RATES().map((r) => `${esc(r.name.replace(' (nuit)', ''))} ${money(r.price)}`).join(' · ')} la nuit).</p></div></div>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:560px;margin-bottom:16px">${tile('Chambres', R.list.length, 'var(--muted)')}${tile('Occupées', busy, '#fff7e6')}${tile('Libres', R.list.length - busy, '#eaf7ef')}</div>
     ${R.list.length ? `<ul class="rooms" aria-label="Chambres">${R.list.map((r) => { const st = open(r.id); return `<li class="panel pad room ${st ? 'busy' : 'free'}">
       <div class="rhead"><h2>${icon('bed')} Chambre ${esc(r.name)}</h2><span class="badge${st ? ' warn' : ''}">${st ? 'Occupée' : 'Libre'}</span></div>
-      ${st ? `<p><b>${esc(st.guest)}</b>${st.phone ? `<br><small>${esc(st.phone)}</small>` : ''}<br><small>Arrivé le ${new Date(st.in).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${st.nights} nuit${st.nights > 1 ? 's' : ''} prévue${st.nights > 1 ? 's' : ''}</small><br><small>Nuits passées : ${roomNights(st.in)} · à payer aujourd’hui : <b>${money(roomNights(st.in) * roomPrice())}</b></small></p>
+      ${st ? `<p><b>${esc(st.guest)}</b>${st.phone ? `<br><small>${esc(st.phone)}</small>` : ''}<br><small>Arrivé le ${new Date(st.in).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${st.nights} nuit${st.nights > 1 ? 's' : ''} prévue${st.nights > 1 ? 's' : ''}</small><br><small class="rname">${esc(prod(st.rate || 'ch0').name)} · ${money(roomPrice(st.rate))}</small><br><small>Nuits passées : ${roomNights(st.in)} · à payer aujourd’hui : <b>${money(roomNights(st.in) * roomPrice(st.rate))}</b></small></p>
         <div class="ract"><button type="button" class="btn green" data-roomout="${r.id}" aria-label="Départ du client de la chambre ${esc(r.name)}">${icon('check')} Départ et facture</button>${admin ? `<button type="button" class="btn ghost" data-roomcancel="${r.id}" aria-label="Annuler l’arrivée de la chambre ${esc(r.name)}" style="color:var(--danger,#b42318)">${icon('x')} Annuler l’arrivée</button>` : ''}</div>`
       : `<div class="ract"><button type="button" class="btn" data-roomin="${r.id}" aria-label="Arrivée d’un client dans la chambre ${esc(r.name)}">${icon('plus')} Arrivée d’un client</button>${admin ? `<button type="button" class="btn ghost" data-roomren="${r.id}" aria-label="Renommer la chambre ${esc(r.name)}">${icon('pencil')}</button><button type="button" class="btn ghost" data-roomdel="${r.id}" aria-label="Retirer la chambre ${esc(r.name)}" style="color:var(--danger,#b42318)">${icon('trash')}</button>` : ''}</div>`}
     </li>`; }).join('')}</ul>` : `<p class="empty2">Aucune chambre pour l’instant.${admin ? ' Ajoutez-les ci-dessous.' : ''}</p>`}
-    ${admin ? `<form class="panel pad roomadd" data-roomadd style="margin-top:16px"><label class="edfield">Ajouter une chambre (numéro ou nom)<input id="room-new" maxlength="40" placeholder="Ex. : 101" autocomplete="off"></label><button type="submit" class="btn">${icon('plus')} Ajouter</button><small>Prix de la nuit : ${money(roomPrice())} (article « Chambre (nuit) », modifiable dans Produits).</small></form>` : ''}
+    ${admin ? `<form class="panel pad roomadd" data-roomadd style="margin-top:16px"><label class="edfield">Ajouter une chambre (numéro ou nom)<input id="room-new" maxlength="40" placeholder="Ex. : 101" autocomplete="off"></label><button type="submit" class="btn">${icon('plus')} Ajouter</button><small>Tarifs : ${RATES().map((r) => `${esc(r.name)} ${money(r.price)}`).join(' · ')} (catégorie Chambres, modifiables dans Produits).</small></form>` : ''}
     ${R.done.length ? `<section class="panel pad" style="margin-top:16px"><h2 style="font-size:18px">Derniers départs</h2><ul class="achlist">${R.done.slice(0, 10).map((x) => `<li><div><b>Chambre ${esc(x.roomName)}</b> · ${esc(x.guest)}<small>${x.status === 'cancelled' ? 'Arrivée annulée : ' + esc(x.reason) : `${x.billed} nuit(s) · facture ${x.saleNo}`} · ${esc(x.by)}</small></div>${x.saleNo ? `<button type="button" class="btn" data-salepdf="${x.saleNo}">${icon('filedown')} Facture</button>` : ''}</li>`).join('')}</ul></section>` : ''}
   </div>`;
 }
@@ -1836,9 +1843,9 @@ function roomDialog(kind, roomId) {
   const m = document.getElementById('modal');
   const wrap = (title, desc, body, ok, okLabel) => { m.innerHTML = `<div class="overlay" role="dialog" aria-modal="true" aria-labelledby="room-title"><form class="dialog edit" data-roomform="${kind}" data-room="${roomId}"><div><h2 id="room-title" style="font-size:24px">${title}</h2><p style="color:var(--muted-ink);font-size:14px">${desc}</p></div>${body}<p class="err" id="room-err" role="alert" hidden></p><div class="edrow"><button type="button" class="btn" data-roomclose>Retour</button><button type="submit" class="btn ${ok}">${okLabel}</button></div></form></div>`; m.querySelector('input')?.focus(); };
   if (kind === 'in') wrap(`Arrivée · chambre ${esc(room.name)}`, 'Le client paie à son départ : la facture compte les nuits passées.',
-    `<label class="edfield">Nom du client<input id="room-guest" maxlength="80" autocomplete="off"></label><label class="edfield">Téléphone (facultatif)<input id="room-phone" inputmode="tel" maxlength="30" autocomplete="off"></label><label class="edfield">Nuits prévues<input id="room-nights" class="qin" inputmode="numeric" maxlength="3" value="1" style="width:90px"></label><p id="room-sum" class="edtotal"><span>Prévu</span><b>${money(roomPrice())}</b></p>`, 'green', 'Enregistrer l’arrivée');
+    `<label class="edfield">Nom du client<input id="room-guest" maxlength="80" autocomplete="off"></label><label class="edfield">Téléphone (facultatif)<input id="room-phone" inputmode="tel" maxlength="30" autocomplete="off"></label>${ratePicker('ch0')}<label class="edfield">Nuits prévues<input id="room-nights" class="qin" inputmode="numeric" maxlength="3" value="1" style="width:90px"></label><p id="room-sum" class="edtotal"><span>1 × Chambre (nuit)</span><b>${money(roomPrice())}</b></p>`, 'green', 'Enregistrer l’arrivée');
   else if (kind === 'out') wrap(`Départ · chambre ${esc(room.name)}`, `${esc(st.guest)} · arrivé le ${new Date(st.in).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}. La facture va dans les ventes et la chambre devient libre.`,
-    `<label class="edfield">Nuits à facturer<input id="room-nights" class="qin" inputmode="numeric" maxlength="3" value="${roomNights(st.in)}" style="width:90px"></label><label class="edfield">Mode de paiement<select id="room-pay"><option value="cash">Espèces</option><option value="om">Orange Money</option><option value="credit">Crédit (au nom de ${esc(st.guest)})</option></select></label><p id="room-sum" class="edtotal"><span>${roomNights(st.in)} × Chambre (nuit)</span><b>${money(roomNights(st.in) * roomPrice())}</b></p>`, 'green', 'Encaisser et imprimer la facture');
+    `${ratePicker(st.rate || 'ch0')}<label class="edfield">Nuits à facturer<input id="room-nights" class="qin" inputmode="numeric" maxlength="3" value="${roomNights(st.in)}" style="width:90px"></label><label class="edfield">Mode de paiement<select id="room-pay"><option value="cash">Espèces</option><option value="om">Orange Money</option><option value="credit">Crédit (au nom de ${esc(st.guest)})</option></select></label><p id="room-sum" class="edtotal"><span>${roomNights(st.in)} × ${esc(prod(st.rate || 'ch0').name)}</span><b>${money(roomNights(st.in) * roomPrice(st.rate))}</b></p>`, 'green', 'Encaisser et imprimer la facture');
   else if (kind === 'cancel') wrap(`Annuler l’arrivée · chambre ${esc(room.name)}`, 'Pour une arrivée saisie par erreur : rien n’est facturé, la chambre redevient libre. Le motif est gardé.', '<label class="edfield">Motif<input id="room-reason" maxlength="200" autocomplete="off"></label>', 'danger', 'Annuler l’arrivée');
   else if (kind === 'ren') wrap(`Renommer la chambre ${esc(room.name)}`, 'Numéro ou nom affiché sur la page et sur la facture.', `<label class="edfield">Nouveau nom<input id="room-name" maxlength="40" value="${esc(room.name)}" autocomplete="off"></label>`, 'green', 'Enregistrer');
 }
@@ -1851,13 +1858,14 @@ function roomSubmit(form) {
     const guest = document.getElementById('room-guest').value.trim();
     if (guest.length < 2) return err('Indiquez le nom du client.');
     if (!(n >= 1 && n <= 365)) return err('Nombre de nuits : 1 à 365.');
-    R.stays.push({ id: 's' + Date.now(), room: roomId, guest, phone: document.getElementById('room-phone').value.trim(), nights: n, in: new Date().toISOString(), status: 'occupied' });
+    R.stays.push({ id: 's' + Date.now(), room: roomId, guest, phone: document.getElementById('room-phone').value.trim(), nights: n, rate: curRate(), in: new Date().toISOString(), status: 'occupied' });
     close(); state.flash = `${guest} est dans la chambre ${room.name}.`; render();
   } else if (kind === 'out') {
     const st = R.stays.find((x) => x.room === roomId && x.status === 'occupied');
     if (!(n >= 1 && n <= 365)) return err('Nombre de nuits : 1 à 365.');
     const pay = document.getElementById('room-pay').value;
-    const sale = recordSale([{ id: 'ch0', q: n }], pay, state.nextNo++, null, 'np2');
+    const rate = curRate(); st.rate = rate;
+    const sale = recordSale([{ id: rate, q: n }], pay, state.nextNo++, null, 'np2');
     sale.note = `Chambre ${room.name} — ${st.guest}`;
     if (pay === 'credit') { const c = openDossier(st.guest, st.phone || ''); sale.customerId = c.id; sale.customer = c.name; sale.phone = c.phone; }
     Object.assign(st, { status: 'checked_out', out: new Date().toISOString(), billed: n, saleNo: sale.no });
@@ -1886,12 +1894,15 @@ document.addEventListener('submit', (e) => {
     state.rooms.list.push({ id: 'r' + Date.now(), name }); state.flash = `Chambre ${name} ajoutée.`; render();
   }
 });
+function roomSum() {
+  const inp = document.getElementById('room-nights'), sum = document.getElementById('room-sum'); if (!inp || !sum) return;
+  const n = Number(inp.value) || 0, r = curRate();
+  sum.innerHTML = `<span>${n} × ${esc(prod(r).name)}</span><b>${money(n * roomPrice(r))}</b>`;
+}
 document.addEventListener('input', (e) => {
-  if (e.target.id !== 'room-nights') return;
-  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 3);
-  const n = Number(e.target.value) || 0, sum = document.getElementById('room-sum');
-  if (sum) sum.innerHTML = `<span>${n} × Chambre (nuit)</span><b>${money(n * roomPrice())}</b>`;
+  if (e.target.id === 'room-nights') { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 3); roomSum(); }
 });
+document.addEventListener('change', (e) => { if (e.target.name === 'room-rate') roomSum(); });
 document.addEventListener('click', (e) => {
   const t = e.target.closest && e.target.closest('button'); if (!t) return;
   const d = t.dataset;
@@ -2480,7 +2491,7 @@ state.pool = { kind: 'journee', q: 1, pay: 'cash', sales: [
 ] };
 // Chambres d'exemple (dans l'application réelle, l'administrateur crée ses chambres).
 state.rooms = { list: ['1', '2', '3', '4', '5', '6'].map((n) => ({ id: 'r' + n, name: n })), stays: [
-  { id: 'sx1', room: 'r2', guest: 'Ibrahima Diallo', phone: '+224 622 00 00 07', nights: 3, in: new Date(Date.now() - 86400000).toISOString(), status: 'occupied' },
+  { id: 'sx1', room: 'r2', guest: 'Ibrahima Diallo', phone: '+224 622 00 00 07', nights: 3, rate: 'ch1', in: new Date(Date.now() - 86400000).toISOString(), status: 'occupied' },
 ], done: [] };
 // Achats à effectuer d'exemple.
 state.purchases = [
